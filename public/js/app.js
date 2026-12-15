@@ -1,0 +1,135 @@
+import { h, setMain, icons, toast, heroArt } from './ui.js';
+import { title } from './screens.js';
+import * as offline from './offline.js';
+import { sfx, isMuted, setMuted } from './sound.js';
+import { homeQuip } from './jokes.js';
+
+let mode = null; // 'offline' | 'online' | null
+let online = null; // lazy-loaded so Offline mode needs nothing else
+
+document.getElementById('logo').innerHTML = icons.logo;
+
+/* ---- sound: a soft tap on every button, plus a mute switch ---- */
+document.addEventListener('click', (e) => e.target.closest('.btn, .row.pick, .chip, .choice') && sfx.tap(), true);
+const soundBtn = document.getElementById('soundBtn');
+const showSound = () => {
+  soundBtn.textContent = isMuted() ? 'Sound: off' : 'Sound: on';
+  soundBtn.setAttribute('aria-pressed', String(!isMuted()));
+};
+soundBtn.addEventListener('click', () => (setMuted(!isMuted()), showSound()));
+showSound();
+
+/* ---- install to home screen ---- */
+let installEvent = null;
+const installBtn = document.getElementById('installBtn');
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installEvent = e;
+  installBtn.hidden = false;
+});
+window.addEventListener('appinstalled', () => (installBtn.hidden = true));
+if (isIOS && !standalone) installBtn.hidden = false; // iOS has no install prompt: show the steps instead
+installBtn.addEventListener('click', async () => {
+  if (installEvent) {
+    installEvent.prompt();
+    await installEvent.userChoice;
+    installEvent = null;
+    installBtn.hidden = true;
+  } else {
+    toast('In Safari, tap the Share button, then "Add to Home Screen".');
+  }
+});
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+
+/* ---- keep the screen awake during a game ---- */
+let wake = null;
+async function keepAwake() {
+  try {
+    if (mode && !wake && document.visibilityState === 'visible') {
+      wake = await navigator.wakeLock?.request('screen');
+      wake?.addEventListener('release', () => (wake = null));
+    }
+  } catch {
+    /* not supported or denied */
+  }
+}
+document.addEventListener('visibilitychange', keepAwake);
+
+const how = document.getElementById('how');
+document.getElementById('howClose').addEventListener('click', () => how.close());
+how.addEventListener('click', (e) => e.target === how && how.close());
+
+function busy() {
+  return mode === 'offline' ? offline.inProgress : mode === 'online' && online?.inProgress();
+}
+
+function home(force = false) {
+  if (!force && busy() && !window.confirm('Leave this game and go back to Home?')) return;
+  online?.leaveOnline();
+  mode = null;
+  wake?.release();
+  setMain(
+    h(
+      'div',
+      { class: 'hero' },
+      h('div', { class: 'hero-art' }, h('span', { class: 'spark s1', html: icons.spark }), h('span', { class: 'spark s2', html: icons.spark }), h('span', { class: 'spark s3', html: icons.spark }), h('div', { class: 'hero-illustration', html: heroArt })),
+      h('h1', { tabindex: '-1' }, 'Who has the different word?'),
+      h('p', { class: 'lead' }, 'Everyone gets the same secret word, except one player. Give one-word clues, then find the impostor.'),
+      h('p', { class: 'quip' }, homeQuip()),
+      h('div', { class: 'pills' }, h('span', null, '3 to 12 players'), h('span', null, 'About 10 minutes'), h('span', null, 'Free, no sign-up'))
+    ),
+    h('h2', { class: 'section' }, 'Choose how to play'),
+    h(
+      'div',
+      { class: 'stack' },
+      choice(icons.headset, 'Online', 'Everyone on their own phone, talking in a call.', openOnline),
+      choice(icons.phone, 'Offline', 'One shared phone, passed around the room.', () => {
+        mode = 'offline';
+        keepAwake();
+        offline.startOffline();
+      })
+    ),
+    h('button', { class: 'btn', type: 'button', onclick: () => (how.showModal(), (how.scrollTop = 0)) }, 'How to play')
+  );
+}
+
+async function openOnline() {
+  mode = 'online';
+  keepAwake();
+  online ||= await import('./online.js');
+  online.startOnline(() => home(true));
+}
+
+function choice(icon, name, text, onclick) {
+  return h(
+    'button',
+    { class: 'choice', type: 'button', onclick },
+    h('span', { class: 'ico', html: icon }),
+    h('span', { class: 'grow' }, h('span', { class: 'choice-name' }, name), h('span', { class: 'choice-text' }, text))
+  );
+}
+
+document.getElementById('homeBtn').addEventListener('click', () => home());
+function hasSavedRoom() {
+  try {
+    return !!sessionStorage.getItem('impostor-session');
+  } catch {
+    return false;
+  }
+}
+const invite = new URLSearchParams(location.search).get('room');
+if (invite) {
+  // An invite link goes straight to the online join screen with the code filled in.
+  home(true);
+  import('./online.js').then((m) => {
+    online = m;
+    m.prefillCode(invite);
+    openOnline();
+  });
+} else if (hasSavedRoom()) {
+  // A refresh in the middle of an online game goes straight back to it (the server keeps the seat).
+  home(true);
+  openOnline();
+} else home(true);

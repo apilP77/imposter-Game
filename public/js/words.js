@@ -1,0 +1,32 @@
+// Word pairs: "Word A/Word B". Both words always belong to the same category, so the category is a fair hint for everyone.
+// A leading "!" marks a HARD pair (the two words are very similar). Everything else is EASY (clearly different).
+// Which side the group gets is decided randomly at game time. Everyday things people actually talk about.
+const P = (s) =>
+  s.split(',').map((x) => {
+    const hard = x.startsWith('!');
+    const [a, b] = x.replace('!', '').split('/');
+    return [a, b, hard ? 2 : 1]; // [word A, word B, level]
+  });
+
+export const CATEGORIES = [
+  { id: 'food', name: 'Food and drink', pairs: P('Tea/Coffee,Pizza/Burger,Rice/Noodles,Apple/Pear,Cake/Pie,Honey/Sugar,Bread/Toast,Soup/Stew,Lemon/Orange,Ketchup/Mustard,Chocolate/Candy,Ice cream/Yogurt,!Pancake/Waffle,Sushi/Dumplings,Taco/Burrito,!Donut/Muffin,Milk/Juice,!Fries/Chips,Chicken/Fish,Cola/Lemonade,Mango/Banana,!Biryani/Fried rice,!Cheese/Butter,!Omelette/Boiled egg') },
+  { id: 'produce', name: 'Fruits and vegetables', pairs: P('Potato/Tomato,!Carrot/Radish,Onion/Garlic,!Cabbage/Cauliflower,Grapes/Berries,!Watermelon/Melon,Pumpkin/Cucumber,!Spinach/Lettuce,Peas/Beans,!Strawberry/Cherry,Pineapple/Coconut,Corn/Wheat,!Orange/Tangerine,!Chilli/Pepper,Ginger/Turmeric,Mushroom/Broccoli') },
+  { id: 'animals', name: 'Animals', pairs: P('Cat/Dog,!Lion/Tiger,!Frog/Toad,!Crow/Pigeon,!Horse/Donkey,Rabbit/Squirrel,Shark/Whale,!Bee/Wasp,Crocodile/Snake,!Sheep/Goat,Owl/Eagle,Butterfly/Dragonfly,!Mouse/Rat,!Wolf/Fox,Penguin/Duck,Camel/Elephant,!Cow/Buffalo,!Monkey/Gorilla,Parrot/Peacock,Spider/Ant') },
+  { id: 'places', name: 'Places', pairs: P('Beach/Swimming pool,Library/Bookshop,!Hospital/Pharmacy,!School/College,Airport/Bus station,Museum/Zoo,!Cinema/Theatre,Park/Playground,!Hotel/Hostel,!Bakery/Cafe,Supermarket/Mall,Castle/Temple,!Lake/River,Mountain/Forest,Farm/Village,Gym/Stadium,Bank/Post office,!Restaurant/Canteen,Kitchen/Bathroom,Office/Factory') },
+  { id: 'world', name: 'Countries and cities', pairs: P('Paris/London,Japan/China,!Dubai/Singapore,Italy/Spain,Mumbai/Delhi,!Canada/Australia,Egypt/Greece,Brazil/Argentina,!Tokyo/Seoul,New York/Los Angeles,!Sweden/Norway,!Switzerland/Austria,Mexico/Peru,Nepal/India,!Beijing/Shanghai,Russia/Turkey,Africa/Asia') },
+  { id: 'home', name: 'Home and objects', pairs: P('!Pen/Pencil,!Spoon/Fork,Sofa/Bed,Lamp/Candle,Umbrella/Raincoat,Watch/Alarm clock,Backpack/Suitcase,Mirror/Window,Broom/Vacuum cleaner,Scissors/Knife,!Pillow/Blanket,!Towel/Tissue,Phone/Laptop,Key/Wallet,Fridge/Oven,!Soap/Shampoo,Toothbrush/Comb,Charger/Headphones,!Plate/Bowl,!Bucket/Basket') },
+  { id: 'movies', name: 'Movies and shows', pairs: P('Harry Potter/Lord of the Rings,!Batman/Superman,Shrek/Frozen,Star Wars/Avengers,!Titanic/The Notebook,Toy Story/Cars,Finding Nemo/Moana,Jurassic Park/Godzilla,!Spider-Man/Iron Man,!The Lion King/The Jungle Book,!Inception/Interstellar,!Squid Game/Money Heist,Friends/The Office,!Naruto/One Piece,Tom and Jerry/Mickey Mouse,Fast and Furious/Mission Impossible,Netflix/YouTube,Avatar/Dune') },
+  { id: 'music', name: 'Music', pairs: P('Guitar/Piano,Drums/Tabla,Singer/Rapper,Concert/Karaoke,!Violin/Flute,Radio/Podcast,Headphones/Speaker,Rock/Pop,!Microphone/Loudspeaker,!Choir/Band,Song/Poem,!Guitar/Ukulele,!Piano/Keyboard,DJ/Singer,Lyrics/Melody,Album/Playlist,!Opera/Musical') },
+  { id: 'sports', name: 'Sports and games', pairs: P('Football/Cricket,!Tennis/Badminton,!Basketball/Volleyball,Chess/Ludo,Swimming/Diving,Boxing/Wrestling,Golf/Baseball,Running/Cycling,Yoga/Gym,!PUBG/Free Fire,!Minecraft/Roblox,Carrom/Playing cards,Skiing/Skating,!Hockey/Rugby,!Archery/Shooting,Goalkeeper/Referee') },
+  { id: 'jobs', name: 'Jobs', pairs: P('!Doctor/Nurse,!Teacher/Professor,Chef/Waiter,Pilot/Bus driver,Police officer/Soldier,!Lawyer/Judge,Farmer/Gardener,Singer/Dancer,!Actor/Director,Engineer/Architect,!Plumber/Electrician,Barber/Tailor,Banker/Accountant,!Dentist/Surgeon,YouTuber/Streamer,Journalist/Photographer') },
+  { id: 'school', name: 'School and study', pairs: P('Maths/Physics,!Teacher/Principal,Notebook/Textbook,Exam/Quiz,Library/Classroom,!Homework/Project,Eraser/Sharpener,!Blackboard/Whiteboard,Bell/Alarm,!Grade/Certificate,!Lecture/Tutorial,Scholarship/Loan,Hostel/Canteen,Uniform/Backpack,History/Geography,!Student/Intern,Calculator/Computer') },
+  { id: 'clothes', name: 'Clothes and style', pairs: P('!Shirt/T-shirt,!Jeans/Trousers,Shoes/Sandals,!Jacket/Sweater,Socks/Gloves,Dress/Skirt,Watch/Bracelet,Ring/Necklace,!Sunglasses/Glasses,Belt/Tie,!Hoodie/Coat,Perfume/Deodorant,Cap/Helmet,Pyjamas/Uniform,Handbag/Backpack,Lipstick/Nail polish') },
+  { id: 'transport', name: 'Transport', pairs: P('Car/Bus,Bicycle/Scooter,Train/Metro,Plane/Helicopter,!Ship/Boat,Taxi/Rickshaw,!Truck/Van,Ambulance/Fire truck,Skateboard/Roller skates,!Submarine/Ship,!Motorbike/Bicycle,!Tram/Train,Rocket/Airplane,!Petrol/Diesel,Parking/Traffic jam,Seat belt/Helmet') },
+  { id: 'nature', name: 'Nature and weather', pairs: P('Rain/Snow,Sun/Moon,River/Ocean,!Thunder/Lightning,!Fog/Cloud,Desert/Jungle,Volcano/Earthquake,Rainbow/Sunset,Tree/Flower,!Wind/Storm,Star/Planet,Waterfall/Lake,Summer/Winter,!Sunrise/Sunset,Grass/Leaf,!Hill/Cliff') },
+  { id: 'body', name: 'Health and body', pairs: P('Heart/Lungs,!Headache/Fever,Gym/Diet,Hair/Beard,Eye/Ear,!Vitamin/Medicine,Sleep/Nap,!Bandage/Plaster,!Cough/Sneeze,!Teeth/Gums,Muscle/Bone,Hand/Foot,Sweat/Tears,!Blood/Pulse,!Yoga/Meditation,Glasses/Contact lenses') },
+  { id: 'tech', name: 'Tech and social media', pairs: P('WhatsApp/Instagram,YouTube/TikTok,!Facebook/Twitter,Netflix/Spotify,iPhone/Android,WiFi/Bluetooth,Selfie/Photo,!Email/Text message,!Zoom/Google Meet,Gaming console/Computer,Camera/Phone,Emoji/Sticker,!Password/PIN,Google/YouTube,!Instagram/Snapchat,!Laptop/Tablet') },
+  { id: 'festivals', name: 'Festivals and parties', pairs: P('Christmas/New Year,!Diwali/Holi,Halloween/Christmas,!Wedding/Engagement,!Fireworks/Sparklers,Santa/Easter bunny,Carnival/Parade,!Valentine\'s Day/Mother\'s Day,Birthday cake/Candles,Gift/Greeting card,Lantern/Candle,Costume/Mask,Balloon/Confetti,Picnic/Barbecue,!Reunion/Party') },
+  { id: 'life', name: 'Everyday life', pairs: P('Birthday/Wedding,Exam/Homework,Holiday/Weekend,Breakfast/Dinner,Haircut/Shave,Dream/Nightmare,Party/Picnic,Gift/Surprise,Morning/Evening,Salary/Pocket money,Hungry/Thirsty,!Alarm/Snooze,Shopping/Window shopping,Cooking/Baking,!Gossip/News,!Queue/Crowd') },
+];
+
+export const CUSTOM_ID = 'custom'; // the host's own word pairs
