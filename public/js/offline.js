@@ -98,6 +98,7 @@ function holdScreen(i) {
       last ? finished() : holdScreen(i + 1);
     },
   });
+  pass.classList.add('next-sticky'); // stays on screen so nobody has to scroll to reach it
 
   const start = () => {
     if (holding || document.visibilityState !== 'visible') return;

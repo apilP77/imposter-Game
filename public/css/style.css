@@ -571,6 +571,12 @@ body::after { animation: drift 20s ease-in-out infinite alternate-reverse; }
   .spin-label { transition: none; }
 }
 
+/* Offline card screen: the card fits the phone and Next player stays in reach */
+.holdcard.big { height: min(46vh, 46dvh, 420px); min-height: 260px; }
+.holdwrap { gap: 18px; }
+.next-sticky { position: sticky; bottom: 12px; z-index: 5; box-shadow: 0 4px 0 var(--shadow), 0 0 0 6px var(--panel), inset 0 3px 0 rgba(255, 255, 255, 0.35); }
+.holdside { padding-bottom: 4px; }
+
 @media print { body { display: none; } }
 
 /* ---- card reveal fits one phone screen (portrait): no scrolling to reach "Next player" ---- */
