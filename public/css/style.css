@@ -613,3 +613,12 @@ body::after { animation: drift 20s ease-in-out infinite alternate-reverse; }
   body.holding .top { display: none; }
   body.holding .holdcard.big .tip { display: none; }
 }
+
+/* Layout only: card contents flow top to bottom, so nothing can sit on top of anything else */
+.holdcard.big .corner, body.holding .holdcard.big .corner { position: static; margin: 0; line-height: 1.25; font-size: clamp(0.68rem, 3.2vw, 0.85rem); }
+.holdcard.big .face, body.holding .holdcard.big .face, body.holding .holdcard.big .face.front { padding: 18px 16px; gap: 10px; }
+.holdcard.big .rolebadge { flex: none; max-width: 100%; white-space: nowrap; padding: 8px 12px; font-size: clamp(0.7rem, 3.5vw, 1rem); letter-spacing: 0.04em; }
+.holdcard.big .word { font-size: clamp(1.7rem, 9vmin, 3.4rem); }
+.holdcard.big .word::after { margin-top: 10px; }
+.holdcard.big .tip { font-size: 0.9rem; line-height: 1.35; }
+@media (orientation: portrait) and (max-height: 700px) { body.holding .holdcard.big .tip { display: none; } }
