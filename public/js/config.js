@@ -1,4 +1,3 @@
-// Leave empty when the page and the game server are on the same host (npm start, Render, Railway...).
-// If you host the static files elsewhere (Netlify, Vercel), put the server URL here, e.g. 'https://impostor.onrender.com'.
-// On the server, set ALLOWED_ORIGIN to your static site's URL.
+// Leave empty: the page and the game server are on the same host.
+// The Cloudflare Worker serves the page and the game sockets from the same address, so keep this empty.
 export const SERVER_URL = '';

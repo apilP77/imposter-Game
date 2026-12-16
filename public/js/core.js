@@ -15,6 +15,8 @@ if (!cr || typeof cr.getRandomValues !== 'function') {
   throw new Error('Secure random numbers are not available in this environment.');
 }
 
+export const ROOM_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O/1/I/L
+
 /** Uniform integer in [0, max) using rejection sampling (no modulo bias). */
 export function randInt(max) {
   if (!Number.isInteger(max) || max <= 0 || max > 2 ** 32) throw new RangeError('randInt: bad max');
@@ -137,4 +139,11 @@ export function isGuessCorrect(guess, answer) {
   if (!g || !a) return false;
   if (g === a || g + 's' === a || a + 's' === g) return true;
   return a.length >= 6 && lev(g, a) <= 1;
+}
+
+/** A random 4-character room code. */
+export function newRoomCode() {
+  let c = '';
+  for (let i = 0; i < 4; i++) c += ROOM_ALPHABET[randInt(ROOM_ALPHABET.length)];
+  return c;
 }

@@ -1,21 +1,29 @@
-// Authoritative room state for online mode. The server picks the impostor and the words and
+// Authoritative room rules for online mode (pure functions over one room object: no sockets, no storage).
+// The Durable Object / RoomCore keeps the room object; there is no global room registry. The server picks the impostor and the words and
 // tells each player ONLY their own card. After the cards are dealt, the group plays out loud in their call.
-import crypto from 'node:crypto';
-import { randInt, setupRound, sanitizeText, cleanPairs, MIN_PLAYERS, MAX_PLAYERS, NAME_MAX } from '../public/js/core.js';
+import { randInt, ROOM_ALPHABET as ALPHABET, setupRound, sanitizeText, cleanPairs, MIN_PLAYERS, MAX_PLAYERS, NAME_MAX } from '../public/js/core.js';
 import { CATEGORIES, CUSTOM_ID } from '../public/js/words.js';
 
 export const ROOM_TTL = 3 * 60 * 60 * 1000; // hard expiry: 3 hours
 export const IDLE_TTL = 45 * 60 * 1000; // idle expiry
-export const MAX_ROOMS = 500;
-
-const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O/1/I/L
-export const rooms = new Map();
+export const EMPTY_TTL = 30 * 60 * 1000; // nobody connected for this long: the room is deleted
 
 export class GameError extends Error {}
 const fail = (msg) => {
   throw new GameError(msg);
 };
-const hex = (n) => crypto.randomBytes(n).toString('hex');
+const hex = (n) => {
+  const b = new Uint8Array(n);
+  globalThis.crypto.getRandomValues(b);
+  return [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+};
+/** Constant-time string compare (no Buffer / node:crypto, so it runs in Workers too). */
+function sameString(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
 const touch = (room) => (room.touched = Date.now());
 
 export function cleanName(raw) {
@@ -27,41 +35,30 @@ export function cleanCode(raw) {
   return String(raw ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
 }
 
-function newCode() {
-  for (let t = 0; t < 60; t++) {
-    let c = '';
-    for (let i = 0; i < 4; i++) c += ALPHABET[randInt(ALPHABET.length)];
-    if (!rooms.has(c)) return c;
-  }
-  return null;
-}
-
 function addPlayer(room, name) {
   const used = new Set(room.players.map((p) => p.color));
   let color = 0;
   while (used.has(color)) color++;
-  const p = { pid: hex(4), token: hex(24), name, color, connected: false, socketId: null };
+  const p = { pid: hex(4), token: hex(24), name, color, connected: false };
   room.players.push(p);
   return p;
 }
 
-export function createRoom(rawName) {
+/** Make a new room with this code (the caller checks the code is free). */
+export function createRoom(rawName, rawCode) {
   const name = cleanName(rawName);
-  if (rooms.size >= MAX_ROOMS) fail('The server is busy. Try again in a few minutes.');
-  const code = newCode();
-  if (!code) fail('Could not make a room code. Try again.');
+  const code = cleanCode(rawCode);
+  if (code.length !== 4) fail('Could not make a room code. Try again.');
   const room = {
-    code, created: Date.now(), touched: Date.now(), phase: 'lobby', players: [], host: null,
+    code, created: Date.now(), touched: Date.now(), emptySince: null, phase: 'lobby', players: [], host: null,
     lastKey: null, opts: null, secret: null,
   };
   const p = addPlayer(room, name);
   room.host = p.pid;
-  rooms.set(code, room);
   return { room, player: p };
 }
 
-export function joinRoom(rawCode, rawName) {
-  const room = rooms.get(cleanCode(rawCode));
+export function joinRoom(room, rawName) {
   if (!room) fail('No room with that code.');
   const name = cleanName(rawName);
   const same = room.players.find((p) => p.name.toLowerCase() === name.toLowerCase());
@@ -76,15 +73,10 @@ export function joinRoom(rawCode, rawName) {
   return { room, player: addPlayer(room, name) };
 }
 
-export function resumeRoom(rawCode, rawToken) {
-  const room = rooms.get(cleanCode(rawCode));
+export function resumeRoom(room, rawToken) {
   const token = typeof rawToken === 'string' ? rawToken : '';
   if (!room || token.length !== 48) fail('Session expired.');
-  const given = Buffer.from(token);
-  const p = room.players.find((q) => {
-    const real = Buffer.from(q.token);
-    return real.length === given.length && crypto.timingSafeEqual(real, given);
-  });
+  const p = room.players.find((q) => sameString(q.token, token));
   if (!p) fail('Session expired.');
   touch(room);
   return { room, player: p };
@@ -99,8 +91,7 @@ export function ensureHost(room) {
 
 export function removeFromLobby(room, p) {
   room.players = room.players.filter((q) => q !== p);
-  if (!room.players.length) rooms.delete(room.code);
-  else ensureHost(room);
+  if (room.players.length) ensureHost(room); // an empty room is deleted by the caller
 }
 
 const wordFor = (room, p) => (room.secret.impostor === p.pid ? room.secret.impostorWord : room.secret.groupWord);
@@ -174,11 +165,14 @@ export function viewFor(room, p) {
   return v;
 }
 
-export function sweep(now = Date.now()) {
-  const dead = [];
-  for (const room of rooms.values()) {
-    if (now - room.created > ROOM_TTL || now - room.touched > IDLE_TTL) dead.push(room);
-  }
-  dead.forEach((r) => rooms.delete(r.code));
-  return dead;
+/** Has the room outlived its hard limit, its idle limit, or sat empty too long? */
+export function isExpired(room, now = Date.now()) {
+  return now - room.created > ROOM_TTL || now - room.touched > IDLE_TTL || (room.emptySince != null && now - room.emptySince > EMPTY_TTL);
+}
+
+/** When the room next expires (ms timestamp). Used to set the Durable Object alarm. */
+export function nextExpiry(room) {
+  const t = [room.created + ROOM_TTL + 1, room.touched + IDLE_TTL + 1];
+  if (room.emptySince != null) t.push(room.emptySince + EMPTY_TTL + 1);
+  return Math.min(...t);
 }

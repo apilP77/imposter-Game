@@ -1,9 +1,7 @@
-// Test helper: joins fake players to a room so you can try Online mode alone.
-// Usage: node scripts/bots.mjs ROOMCODE [howMany=2] [serverUrl=http://localhost:3000]
+// Test helper: joins fake players to a room so you can try Online mode alone. Needs Node 22+ (built-in WebSocket).
+// Usage: node scripts/bots.mjs ROOMCODE [howMany=2] [serverUrl=http://localhost:8787]
 // The bots sit in the room and print the card they were dealt. Press Ctrl+C to remove them.
-import { io } from 'socket.io-client';
-
-const [code, count = '2', url = 'http://localhost:3000'] = process.argv.slice(2);
+const [code, count = '2', url = 'http://localhost:8787'] = process.argv.slice(2);
 if (!code) {
   console.log('Usage: node scripts/bots.mjs ROOMCODE [howMany=2] [serverUrl]');
   process.exit(1);
@@ -12,19 +10,19 @@ const NAMES = ['Bot Ava', 'Bot Ben', 'Bot Cy', 'Bot Dee', 'Bot Eli', 'Bot Fay', 
 
 for (let i = 0; i < Math.min(Number(count) || 2, NAMES.length); i++) {
   const name = NAMES[i];
-  const s = io(url, { transports: ['websocket'] });
+  const s = new WebSocket(`${url.replace(/^http/, 'ws')}/ws/${code.toUpperCase()}`);
   let last = '';
-  s.on('connect', () =>
-    s.emit('join', { code, name }, (r) => {
-      if (!r?.ok) return console.log(`${name}: could not join (${r?.error})`);
-      console.log(`${name} joined room ${code}`);
-    })
-  );
-  s.on('state', (v) => {
+  s.onopen = () => s.send(JSON.stringify({ t: 'join', d: { code, name }, i: 1 }));
+  s.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.t === 'ack') return console.log(m.d.ok ? `${name} joined room ${code}` : `${name}: could not join (${m.d.error})`);
+    if (m.t === 'closed') process.exit(0);
+    if (m.t !== 'state') return;
+    const v = m.d;
     if (v.phase !== 'play') return (last = '');
     const card = `${v.role} | ${v.category} | ${v.word || '(no word)'}`;
     if (card !== last) console.log(`${name} card: ${card}`);
     last = card;
-  });
-  s.on('closed', () => process.exit(0));
+  };
+  setInterval(() => s.readyState === 1 && s.send('ping'), 20_000).unref();
 }

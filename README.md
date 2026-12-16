@@ -15,11 +15,17 @@ public/                static site (this alone is a complete Offline game)
   js/ui.js             DOM helpers, icons, avatars
   js/core.js           rules + randomness, shared by browser AND server
   js/words.js          5 categories, 16-18 word pairs each
-  js/config.js         SERVER_URL for split hosting
+  js/net.js            WebSocket client: on/emit, auto-reconnect, auto-rejoin
+  js/config.js         SERVER_URL (keep empty: same origin)
+  _headers             security headers for the static files
+  .well-known/         assetlinks.json for the Android app
 server/
-  index.js             Express + Socket.io, rate limits, security headers
-  game.js              authoritative room logic and per-player views
-test/                  node --test (randomness, content, full online game)
+  worker.js            Cloudflare Worker + GameRoom Durable Object (one per room code)
+  room.js              RoomCore: the room's protocol, limits and lifetime (plain JS, no Cloudflare)
+  game.js              pure game rules and per-player views
+wrangler.jsonc         Worker, static assets, Durable Object binding
+test/                  node --test (randomness, content, room logic, spin wheel)
+scripts/               bots.mjs (fake players), smoke.mjs (live check of a running server)
 ```
 
 ## Run locally
@@ -28,24 +34,37 @@ Needs Node 20+.
 
 ```
 npm install
-npm start          # http://localhost:3000
+npm run dev        # http://localhost:8787 (Cloudflare's local simulator, no account needed)
 npm test
 ```
 
-Open it on your phone via your computer's LAN address (for example `http://192.168.1.20:3000`). Offline mode also works by serving `public/` with any static server.
+Open it on your phone via your computer's LAN address (for example `http://192.168.1.20:8787`). Offline mode also works by serving `public/` with any static server.
 
 ## Testing Online mode alone
 
-- **Several tabs:** run `npm start`, open `http://localhost:3000` in two or three tabs (or one normal and one private window). Each tab is its own player, so give each a different name. Create a room in the first tab and join with the code (or the invite link) in the others.
-- **Bots:** create a room in your browser, then in a second terminal run `node scripts/bots.mjs ROOMCODE 2` to add two fake players. They print the card they were dealt. Press Ctrl+C to remove them.
-- **Your phone:** with the PC and phone on the same Wi-Fi, open `http://YOUR-PC-IP:3000` on the phone (`ipconfig` shows the IP). If it does not load, allow Node.js through Windows Firewall.
+- **Several tabs:** run `npm run dev`, open `http://localhost:8787` in two or three tabs (or one normal and one private window). Each tab is its own player, so give each a different name. Create a room in the first tab and join with the code (or the invite link) in the others.
+- **Bots:** create a room in your browser, then in a second terminal run `node scripts/bots.mjs ROOMCODE 2` to add two fake players (Node 22+). They print the card they were dealt. Press Ctrl+C to remove them.
+- **Live check:** `node scripts/smoke.mjs` runs a full scripted game (create, join, deal, refresh a player, host leaves) against the running server. Pass a URL to test a deployed copy.
 
-## Deploy for free
+## Deploy for free (Cloudflare Workers)
 
-Offline mode is static; Online mode needs a long-running Node server because Socket.io keeps connections open. Vercel, Netlify and Firebase Hosting serve static files and short functions, so they can host Offline mode but **cannot run the Online server**.
+One Worker serves the files in `public/` (Workers Static Assets) and the game sockets. Each room is one SQLite-backed Durable Object, so there is no always-on server and nothing sleeps.
 
-1. **Everything on one host (simplest):** push this folder to GitHub, create a *Web Service* on Render (or Railway / Fly.io), build command `npm install`, start command `npm start`. Set `TRUST_PROXY=1` so rate limits see real client IPs. Free tiers may sleep when idle and restart, which ends open rooms. That is fine for party use.
-2. **Split hosting:** deploy the `public/` folder to Netlify or Vercel (publish directory `public`, no build). Deploy the server as above, then set `SERVER_URL` in `public/js/config.js` to the server's URL and set the server env var `ALLOWED_ORIGIN` to your static site's URL. Without a server, Online shows a friendly message and Offline still works.
+```
+npm install
+npx wrangler login      # opens a browser, once
+npm run deploy          # prints https://impostor-game.<your-subdomain>.workers.dev
+```
+
+Then check `https://<your-url>/healthz` says `ok`. To use your own domain, add it under the Worker's Settings > Domains & Routes in the Cloudflare dashboard.
+The Android app (`public/.well-known/assetlinks.json`) must match the address the app opens: if the URL changes, rebuild the app for it.
+
+## How Online works on Cloudflare
+
+- Each player holds one WebSocket to `/ws/<ROOMCODE>`. The Worker forwards it to the room's `GameRoom` object (`idFromName(code)`). The browser picks a random code when you press *Create a room*, and the room refuses it if the code is already in use (the browser then tries another).
+- Messages are JSON `{"t":"event","d":{...},"i":ackId}`. Events are the same as before: `create`, `join`, `resume`, `start`, `again`, `lobby`, `leave` in; `state`, `closed`, `replaced`, `hello` out.
+- Rooms use the WebSocket Hibernation API and keep their state in Durable Object storage, so an idle room costs nothing and survives restarts. Pings (`ping` / `pong`) are answered by the runtime without waking the room.
+- A room is deleted after 3 hours, after 45 idle minutes, or when nobody has been connected for 30 minutes (a Durable Object alarm does this).
 
 ## Flow details
 
@@ -77,7 +96,7 @@ Offline mode is static; Online mode needs a long-running Node server because Soc
 
 - The impostor is chosen with `crypto.getRandomValues` (rejection sampling, no modulo bias). The speaking order is a separate Fisher-Yates shuffle, and the word side (which word the group gets) is a third separate draw. Tests check uniformity.
 - The same pair is never picked twice in a row for a group.
-- Online: the server holds roles and words and sends each client only its own card. Rooms use random 4-character codes, expire after 3 hours (or 45 minutes idle), and join/create/vote/guess are rate limited. All names and guesses are sanitised and length-limited, and the client only writes text with text nodes.
+- Online: the server holds roles and words and sends each client only its own card. Rooms use random 4-character codes, expire after 3 hours (or 45 minutes idle, or 30 minutes with nobody connected), and join/create/start are rate limited. All names and guesses are sanitised and length-limited, and the client only writes text with text nodes.
 - A player who loses connection keeps the seat: the browser rejoins automatically with a private token, and a player can also rejoin by typing the same name while their seat shows as away.
 
 ## Limits (what a browser cannot fully secure)
@@ -88,5 +107,5 @@ Offline mode is static; Online mode needs a long-running Node server because Soc
 4. **Voice-call cheating:** the game cannot stop players from telling each other their words in the call.
 5. **The impostor is told their role** on their own card (they still get a different word, not the group's). The server sends each player only their own role.
 6. Text selection, long-press menu and drag are disabled on the card where browsers allow it, but this is best-effort.
-7. Rate limits and room state are in memory on one server instance. A restart ends all rooms, and running several instances would need a shared store (for example Redis).
+7. Rate limits are best effort: per-connection and per-address limits live in each room (and the Worker) and reset when the room hibernates. Room state itself is persistent. There is no cap on the number of rooms.
 8. Offline speaking order follows the seating rotation as requested (a random starting player, then around the table), so it is not a full shuffle. The impostor is picked independently, so their position is still uniform.

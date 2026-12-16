@@ -1,60 +1,224 @@
+// Room logic tests: RoomCore is plain JS, so these run in Node with no Cloudflare and no network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { io as connect } from 'socket.io-client';
-import { createServer } from '../server/index.js';
+import { RoomCore, PROTOCOL } from '../server/room.js';
+import { ROOM_TTL, IDLE_TTL, EMPTY_TTL } from '../server/game.js';
+import { newRoomCode } from '../public/js/core.js';
 
-const emit = (s, ev, data) => new Promise((res) => s.emit(ev, data, res));
-const settle = () => new Promise((r) => setTimeout(r, 60));
+/** A fake network: collects what the server sends to each connection, and fakes storage, alarms and the clock. */
+function harness(code = 'ABCD', saved = null) {
+  const t = { now: Date.now(), saved: saved && JSON.parse(saved), alarm: null, closed: new Set(), bound: new Map() };
+  const inbox = new Map();
+  const io = {
+    send: (cid, m) => (inbox.get(cid) ?? inbox.set(cid, []).get(cid)).push(m),
+    bind: (cid, pid) => t.bound.set(cid, pid),
+    close: (cid) => t.closed.add(cid),
+    save: (room) => (t.saved = room && JSON.parse(JSON.stringify(room))),
+    alarm: (ms) => (t.alarm = ms),
+    now: () => t.now,
+  };
+  const core = new RoomCore(io, { room: t.saved, code });
+  let seq = 0;
+  const conn = (name, ip = '1.1.1.1') => {
+    const cid = name;
+    core.addConn(cid, ip);
+    return {
+      cid,
+      msgs: () => inbox.get(cid) || [],
+      state: () => [...(inbox.get(cid) || [])].reverse().find((m) => m.t === 'state')?.d,
+      send(ev, d = {}) {
+        const i = ++seq;
+        core.message(cid, JSON.stringify({ t: ev, d, i }));
+        return [...inbox.get(cid)].reverse().find((m) => m.t === 'ack' && m.i === i).d;
+      },
+      drop: () => core.closeConn(cid),
+    };
+  };
+  return { core, t, conn };
+}
 
-test('online: server deals each player only their own card; host can redeal', async () => {
-  const { server, io } = createServer();
-  await new Promise((r) => server.listen(0, r));
-  const url = `http://localhost:${server.address().port}`;
-  const mk = () => connect(url, { transports: ['websocket'], forceNew: true });
-  const clients = [mk(), mk(), mk()];
-  const st = [null, null, null];
-  clients.forEach((c, i) => c.on('state', (v) => (st[i] = v)));
-  const [a, b, c] = clients;
+function lobby3() {
+  const h = harness();
+  const [a, b, c] = ['a', 'b', 'c'].map((x) => h.conn(x));
+  const ra = a.send('create', { name: 'Ann' });
+  const rb = b.send('join', { code: 'ABCD', name: 'Bob' });
+  const rc = c.send('join', { code: 'ABCD', name: 'Cy' });
+  return { h, a, b, c, ra, rb, rc };
+}
 
-  const created = await emit(a, 'create', { name: 'Ann' });
-  assert.ok(created.ok && /^[A-Z2-9]{4}$/.test(created.code));
-  assert.ok((await emit(b, 'join', { code: created.code, name: 'Bob' })).ok);
-  assert.ok((await emit(c, 'join', { code: created.code, name: 'Cy<script>' })).ok);
-  assert.equal((await emit(c, 'join', { code: created.code, name: 'bob' })).ok, false); // duplicate name
-  assert.equal((await emit(b, 'start', { cats: ['food'] })).ok, false); // not the host
+test('hello carries the protocol version', () => {
+  const h = harness();
+  const a = h.conn('a');
+  assert.deepEqual(a.msgs()[0], { t: 'hello', d: { protocol: PROTOCOL } });
+});
 
-  assert.ok((await emit(a, 'start', { cats: ['food'] })).ok);
-  await settle();
+test('room codes: 4 characters from the safe alphabet', () => {
+  for (let i = 0; i < 200; i++) assert.match(newRoomCode(), /^[A-HJKMNP-Z2-9]{4}$/);
+});
+
+test('create, join, duplicate names, only the host starts', () => {
+  const { h, a, b, c, ra, rb, rc } = lobby3();
+  assert.ok(ra.ok && ra.code === 'ABCD' && ra.token.length === 48);
+  assert.ok(rb.ok && rc.ok);
+  assert.equal(c.send('join', { code: 'ABCD', name: 'bob' }).ok, false);
+  assert.equal(h.conn('d').send('join', { code: 'ABCD', name: 'BOB' }).ok, false); // same name, still connected
+  assert.equal(b.send('start', { cats: ['food'] }).ok, false);
+  assert.equal(a.state().players.length, 3);
+  assert.equal(a.state().isHost, true);
+  assert.equal(b.state().isHost, false);
+});
+
+test('create on a taken code says so; join on a missing room fails', () => {
+  const { h } = lobby3();
+  const r = h.conn('x').send('create', { name: 'Zed' });
+  assert.equal(r.ok, false);
+  assert.equal(r.taken, true);
+  const empty = harness('WXYZ');
+  assert.equal(empty.conn('y').send('join', { code: 'WXYZ', name: 'Yo' }).error, 'No room with that code.');
+  assert.equal(empty.conn('z').send('resume', { code: 'WXYZ', token: 'x'.repeat(48) }).ok, false);
+});
+
+test('each player is dealt only their own card; names are sanitised', () => {
+  const h = harness();
+  const [a, b, c] = ['a', 'b', 'c'].map((x) => h.conn(x));
+  a.send('create', { name: 'Ann' });
+  b.send('join', { code: 'ABCD', name: 'Bob' });
+  c.send('join', { code: 'ABCD', name: 'Cy<script>' });
+  assert.ok(a.send('start', { cats: ['food'] }).ok);
+  const st = [a, b, c].map((x) => x.state());
   assert.ok(st.every((s) => s.phase === 'play'));
-  assert.ok(st[2].players.some((p) => p.name === 'Cyscript')); // sanitised
-
+  assert.ok(st[2].players.some((p) => p.name === 'Cyscript'));
   for (const s of st) {
     const text = JSON.stringify(s);
-    for (const k of ['secret', 'groupWord', 'impostorWord', 'impostorId', 'votes']) assert.ok(!text.includes(k), k);
+    for (const k of ['secret', 'groupWord', 'impostorWord', 'impostorId', 'token']) assert.ok(!text.includes(k), k);
   }
   const words = st.map((s) => s.word);
   const odd = words.findIndex((w) => words.filter((x) => x === w).length === 1);
   assert.ok(odd >= 0, 'exactly one player has the different word');
   assert.deepEqual(st.map((s) => s.role === 'impostor'), [0, 1, 2].map((i) => i === odd));
+});
 
-  // host options: Mr. White mode and own words
-  assert.ok((await emit(a, 'lobby', {})).ok);
-  await settle();
-  assert.ok((await emit(a, 'start', { cats: ['custom'], noWord: true, difficulty: 'bogus', custom: [['Samosa', 'Pakora'], ['bad']] })).ok);
-  await settle();
+test('Mr. White mode, own words, redeal and back to lobby (host only)', () => {
+  const { a, b, c } = lobby3();
+  assert.ok(a.send('start', { cats: ['custom'], noWord: true, difficulty: 'bogus', custom: [['Samosa', 'Pakora'], ['bad']] }).ok);
+  const st = [a, b, c].map((x) => x.state());
   const imps = st.filter((s) => s.role === 'impostor');
   assert.equal(imps.length, 1);
   assert.equal(imps[0].word, '');
   assert.ok(st.filter((s) => s.role === 'group').every((s) => ['Samosa', 'Pakora'].includes(s.word)));
-  assert.equal((await emit(b, 'again', {})).ok, false); // only the host redeals
-  assert.ok((await emit(a, 'again', {})).ok);
-  await settle();
-  assert.ok(st.every((s) => s.phase === 'play' && 'word' in s));
-  assert.ok((await emit(a, 'lobby', {})).ok);
-  await settle();
-  assert.ok(st.every((s) => s.phase === 'lobby' && !('word' in s)));
+  assert.equal(b.send('again').ok, false);
+  assert.ok(a.send('again').ok);
+  assert.ok([a, b, c].every((x) => x.state().phase === 'play'));
+  assert.equal(b.send('lobby').ok, false);
+  assert.ok(a.send('lobby').ok);
+  assert.ok([a, b, c].every((x) => x.state().phase === 'lobby' && !('word' in x.state())));
+});
 
-  clients.forEach((s) => s.close());
-  io.close();
-  server.close();
+test('host leaving or dropping moves host to a connected player', () => {
+  const { a, b, c } = lobby3();
+  assert.ok(a.send('leave').ok); // leaves the lobby for good
+  assert.equal(b.state().players.length, 2);
+  assert.equal(b.state().isHost, true);
+  assert.equal(c.state().isHost, false);
+  b.drop(); // now the host just loses connection
+  assert.equal(c.state().isHost, true);
+  assert.equal(c.state().players.find((p) => p.name === 'Bob').connected, false);
+});
+
+test('reconnect: resume with the token, or rejoin by exact name; a second tab replaces the first', () => {
+  const h = harness();
+  const [a, b, c] = ['a', 'b', 'c'].map((x) => h.conn(x));
+  a.send('create', { name: 'Ann' });
+  const rb = b.send('join', { code: 'ABCD', name: 'Bob' });
+  c.send('join', { code: 'ABCD', name: 'Cy' });
+  a.send('start', { cats: ['food'] });
+  const before = b.state();
+  b.drop();
+  assert.equal(a.state().players.find((p) => p.name === 'Bob').connected, false);
+  const b2 = h.conn('b2');
+  assert.equal(b2.send('resume', { code: 'ABCD', token: 'nope' }).ok, false);
+  assert.ok(b2.send('resume', { code: 'ABCD', token: rb.token }).ok);
+  assert.equal(b2.state().word, before.word);
+  assert.equal(b2.state().role, before.role);
+  assert.equal(a.state().players.find((p) => p.name === 'Bob').connected, true);
+  const b3 = h.conn('b3'); // same token from another tab
+  assert.ok(b3.send('resume', { code: 'ABCD', token: rb.token }).ok);
+  assert.ok(b2.msgs().some((m) => m.t === 'replaced'));
+  b2.drop(); // the replaced tab closing must not mark Bob away
+  assert.equal(a.state().players.find((p) => p.name === 'Bob').connected, true);
+  b3.drop();
+  const b4 = h.conn('b4'); // by name, mid-game
+  assert.ok(b4.send('join', { code: 'ABCD', name: 'bob' }).ok);
+  assert.equal(b4.state().word, before.word);
+  assert.equal(h.conn('x').send('join', { code: 'ABCD', name: 'Newbie' }).ok, false); // game already started
+});
+
+test('room survives hibernation: reload from saved state and resume', () => {
+  const h = harness();
+  const [a, b, c] = ['a', 'b', 'c'].map((x) => h.conn(x));
+  const ra = a.send('create', { name: 'Ann' });
+  b.send('join', { code: 'ABCD', name: 'Bob' });
+  c.send('join', { code: 'ABCD', name: 'Cy' });
+  a.send('start', { cats: ['food'] });
+  const word = a.state().word;
+  // the object is evicted and reloaded; the sockets are found again from their attachments
+  const h2 = harness('ABCD', JSON.stringify(h.t.saved));
+  assert.equal(h2.core.room.players.every((p) => !p.connected), true);
+  h2.core.addConn('a', '1.1.1.1', h.t.bound.get('a'), { fresh: false });
+  h2.core.addConn('b', '1.1.1.1', h.t.bound.get('b'), { fresh: false });
+  assert.equal(h2.core.room.players.filter((p) => p.connected).length, 2);
+  const a2 = h2.conn('a-new');
+  assert.ok(a2.send('resume', { code: 'ABCD', token: ra.token }).ok);
+  assert.equal(a2.state().word, word);
+});
+
+test('rate limits: too many joins from one address', () => {
+  const h = harness();
+  h.conn('a').send('create', { name: 'Ann' });
+  let blocked = 0;
+  for (let i = 0; i < 20; i++) if (h.conn('j' + i, '9.9.9.9').send('join', { code: 'ABCD', name: 'P' + i }).error === 'Slow down a little.') blocked++;
+  assert.ok(blocked > 0);
+});
+
+test('garbage input is ignored, never crashes', () => {
+  const h = harness();
+  const a = h.conn('a');
+  for (const raw of ['', 'x', '[]', '{"t":5}', '{"t":"nope"}', '{"t":"join","d":[1]}', 'x'.repeat(5000), null]) h.core.message('a', raw);
+  assert.equal(a.send('join', { code: 'ABCD', name: 'Hi' }).ok, false); // no such room, but a clean error
+});
+
+test('expiry: alarm is set, idle/empty/hard limits delete the room and tell everyone', () => {
+  const { h, a, b } = lobby3();
+  assert.equal(h.t.alarm, h.t.saved.touched + IDLE_TTL + 1);
+  assert.ok(h.t.saved);
+  // idle limit
+  h.t.now += IDLE_TTL + 5;
+  h.core.alarm();
+  assert.equal(h.t.saved, null);
+  assert.ok(a.msgs().some((m) => m.t === 'closed') && b.msgs().some((m) => m.t === 'closed'));
+  assert.equal(h.conn('n').send('join', { code: 'ABCD', name: 'Late' }).ok, false);
+  assert.ok(h.conn('m').send('create', { name: 'Again' }).ok); // the code can be used again
+});
+
+test('nobody connected for 30 minutes deletes the room; someone returning cancels it', () => {
+  const { h, a, b, c, ra } = lobby3();
+  [a, b, c].forEach((x) => x.drop());
+  assert.equal(h.t.alarm, h.t.saved.emptySince + EMPTY_TTL + 1);
+  h.t.now += EMPTY_TTL - 1000;
+  h.core.alarm();
+  assert.ok(h.t.saved, 'still there just before 30 minutes');
+  const back = h.conn('back');
+  assert.ok(back.send('resume', { code: 'ABCD', token: ra.token }).ok);
+  assert.equal(h.t.saved.emptySince, null);
+  back.drop();
+  h.t.now += EMPTY_TTL + 10;
+  h.core.alarm();
+  assert.equal(h.t.saved, null);
+});
+
+test('hard expiry is 3 hours even if people stay', () => {
+  const { h } = lobby3();
+  h.t.now += ROOM_TTL + 10;
+  h.core.alarm();
+  assert.equal(h.t.saved, null);
 });

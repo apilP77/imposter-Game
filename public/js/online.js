@@ -5,8 +5,8 @@ import { roleTip, cardWord, setRoleBadge, btn, wordOptions, title, notice, playe
 import { sfx } from './sound.js';
 import { joke } from './jokes.js';
 import { CATEGORIES } from './words.js';
-import { SERVER_URL } from './config.js';
-import { MIN_PLAYERS, NAME_MAX } from './core.js';
+import { Net } from './net.js';
+import { MIN_PLAYERS, NAME_MAX, newRoomCode } from './core.js';
 
 const SKEY = 'impostor-session'; // room code + reconnect token only (never words or roles)
 const store = {
@@ -21,7 +21,7 @@ const store = {
   clear: () => sessionStorage.removeItem(SKEY),
 };
 
-let socket = null;
+let net = null;
 let view = null;
 let active = false;
 let cardShown = true;
@@ -36,48 +36,36 @@ export function prefillCode(code) {
 }
 const inviteUrl = () => `${location.origin}${location.pathname}?room=${view.code}`;
 
-const PROTOCOL = 3; // must match server/index.js
-let gotHello = false;
+const PROTOCOL = 4; // must match server/room.js
+const STALE = 'The game server has a different version. Refresh this page to update.';
 
 export const inProgress = () => active && !!view;
 
-function loadLib() {
-  return new Promise((resolve, reject) => {
-    if (window.io) return resolve();
-    const s = document.createElement('script');
-    s.src = (SERVER_URL || '') + '/socket.io/socket.io.js';
-    s.onload = resolve;
-    s.onerror = () => reject(new Error('no server'));
-    document.head.appendChild(s);
-  });
-}
-
-export async function startOnline(goHome) {
+export async function startOnline() {
   active = true;
-  setMain(...title('Online game', 'Connecting to the game server...'));
-  try {
-    await loadLib();
-  } catch {
-    active = false;
-    return setMain(
-      ...title('Server not found', 'Online mode needs the game server. Start it with "npm start", or use Offline mode, which works anywhere.'),
-      btn('Back to Home', { kind: 'primary', onclick: goHome })
-    );
+  if (!net) {
+    net = makeNet();
+    const saved = store.get();
+    if (saved) {
+      // Refreshed in the middle of a game: reconnect to that room and take the seat back.
+      setMain(...title('Online game', 'Reconnecting to your game...'));
+      net.open(saved.code, { retry: true });
+      return;
+    }
   }
-  if (!socket) connect();
-  else render();
+  render();
 }
 
 export function leaveOnline() {
-  if (socket?.connected && view) socket.emit('leave', {}, () => {});
+  if (net?.connected && view) net.emit('leave', {});
   store.clear();
   view = null;
   active = false;
   draft.code = '';
   setStatus('');
-  if (socket) {
-    socket.disconnect();
-    socket = null;
+  if (net) {
+    net.close();
+    net = null;
   }
 }
 
@@ -87,52 +75,98 @@ function setStatus(text) {
   el.hidden = !text;
 }
 
-function connect() {
-  socket = window.io(SERVER_URL || undefined, { transports: ['websocket', 'polling'] });
-  socket.on('hello', (m) => {
-    gotHello = true;
-    if (m?.protocol !== PROTOCOL) setStatus('The game server is an older version. Stop it and run "npm start" again, then refresh this page.');
+function makeNet() {
+  const n = new Net({ session: store });
+  n.on('hello', (m) => m?.protocol !== PROTOCOL && setStatus(STALE));
+  n.on('connect', () => setStatus(''));
+  n.on('ready', (r) => {
+    // Result of the automatic rejoin after a refresh or a dropped connection.
+    if (!r?.ok) {
+      view = null;
+      n.close();
+    }
+    render();
   });
-  socket.on('connect', () => {
-    setStatus('');
-    gotHello = false;
-    // A server that never says hello is an old one that does not understand this app.
-    setTimeout(() => socket?.connected && !gotHello && setStatus('The game server is an older version. Stop it and run "npm start" again, then refresh this page.'), 3000);
-    const s = store.get();
-    if (!s) return render();
-    socket.emit('resume', s, (r) => {
-      if (!r?.ok) {
-        store.clear();
-        view = null;
-      }
-      render();
-    });
-  });
-  socket.on('disconnect', () => setStatus('Connection lost. Reconnecting...'));
-  socket.on('connect_error', () => setStatus('Cannot reach the server. Retrying...'));
-  socket.on('state', (v) => {
+  n.on('disconnect', () => setStatus('Connection lost. Reconnecting...'));
+  n.on('connect_error', () => setStatus('Cannot reach the server. Retrying...'));
+  n.on('state', (v) => {
     view = v;
     render();
   });
-  socket.on('closed', () => {
+  n.on('closed', () => {
     store.clear();
     view = null;
+    n.close();
     toast('That room has expired.');
     render();
   });
-  socket.on('replaced', () => {
+  n.on('replaced', () => {
     store.clear();
     view = null;
+    n.close();
     toast('You joined from another tab, so this one was closed.');
     render();
   });
+  return n;
 }
 
 const send = (event, payload = {}, then) =>
-  socket.emit(event, payload, (r) => {
+  net.emit(event, payload, (r) => {
     if (!r?.ok) toast(r?.error || 'Something went wrong.');
     else then?.(r);
   });
+
+const call = (event, payload) => new Promise((res) => net.emit(event, payload, res));
+let entering = false;
+
+/** Open the socket for a room, then run one first message (create or join). Closes the socket again if it fails. */
+async function enterRoom(code, event, payload) {
+  if (!(await net.open(code))) {
+    toast('Cannot reach the game server. Check your connection and try again.');
+    return null;
+  }
+  const r = await call(event, payload);
+  if (!r?.ok) net.close();
+  return r;
+}
+
+async function createRoom(name) {
+  if (entering) return;
+  entering = true;
+  try {
+    for (let i = 0; i < 6; i++) {
+      // The browser picks a code and the room checks it is free; on a clash just pick another.
+      const r = await enterRoom(newRoomCode(), 'create', { name });
+      if (!r) return;
+      if (r.ok) return entered(r);
+      if (!r.taken) return toast(r.error || 'Something went wrong.');
+    }
+    toast('Could not make a room code. Try again.');
+  } finally {
+    entering = false;
+  }
+}
+
+async function joinRoom(code, name) {
+  if (entering) return;
+  entering = true;
+  try {
+    const clean = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+    if (clean.length !== 4) return toast('Enter the 4-letter room code.');
+    const r = await enterRoom(clean, 'join', { code: clean, name });
+    if (!r) return;
+    if (r.ok) entered(r);
+    else toast(r.error || 'Something went wrong.');
+  } finally {
+    entering = false;
+  }
+}
+
+function entered(r) {
+  store.set({ code: r.code, token: r.token });
+  draft.code = '';
+  if (location.search) history.replaceState(null, '', location.pathname);
+}
 
 /* ---------- render ---------- */
 function render() {
@@ -142,7 +176,7 @@ function render() {
     view.phase === 'play' ? cardScreen() : lobbyScreen();
   } catch (e) {
     console.error(e);
-    setStatus('Something went wrong showing this screen. Refresh the page. If it keeps happening, restart the server with "npm start".');
+    setStatus('Something went wrong showing this screen. Refresh the page. If it keeps happening, try again in a moment.');
   }
 }
 
@@ -157,14 +191,9 @@ function entryScreen() {
   });
   name.addEventListener('input', () => (draft.name = name.value));
   code.addEventListener('input', () => (draft.code = code.value = code.value.toUpperCase().replace(/[^A-Z0-9]/g, '')));
-  const entered = (r) => {
-    store.set({ code: r.code, token: r.token });
-    draft.code = '';
-    if (location.search) history.replaceState(null, '', location.pathname);
-  };
   const invited = draft.code.length === 4;
-  const create = btn('Create a room', { kind: invited ? '' : 'primary', onclick: () => send('create', { name: name.value }, entered) });
-  const join = btn('Join room', { kind: invited ? 'primary' : '', onclick: () => send('join', { code: code.value, name: name.value }, entered) });
+  const create = btn('Create a room', { kind: invited ? '' : 'primary', onclick: () => createRoom(name.value) });
+  const join = btn('Join room', { kind: invited ? 'primary' : '', onclick: () => joinRoom(code.value, name.value) });
   return [
     ...title(invited ? `You are invited to room ${draft.code}` : 'Online game', invited ? 'Type your name and join.' : 'Everyone joins from their own phone and talks in a voice call.'),
     name,
@@ -207,9 +236,10 @@ async function shareInvite() {
 }
 
 function leaveRoom() {
-  socket.emit('leave', {}, () => {
+  net.emit('leave', {}, () => {
     store.clear();
     view = null;
+    net.close();
     render();
   });
 }
