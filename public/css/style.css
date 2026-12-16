@@ -520,23 +520,53 @@ body::after { animation: drift 20s ease-in-out infinite alternate-reverse; }
 .spin-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 8px 6px 14px; background: var(--card); color: var(--ink); border: 3px solid var(--line); border-radius: 16px; box-shadow: 0 3px 0 var(--shadow); font-weight: 800; }
 .spin-dot { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--line); }
 .spin-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.spin-wheel { position: relative; width: min(86vw, 380px); aspect-ratio: 1; margin: 18px auto 4px; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.spin-head { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.spin-head h1 { font-size: 1.9rem; }
+.spin-count { font-weight: 800; font-size: 0.85rem; padding: 4px 12px; border: 3px solid var(--line); border-radius: 999px; background: var(--gold); color: var(--on-gold); box-shadow: 0 2px 0 var(--shadow); white-space: nowrap; }
+.spin-wheel { position: relative; width: min(88vw, 400px); aspect-ratio: 1; margin: 14px auto 6px; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; border-radius: 50%; }
 .spin-wheel[aria-disabled] { cursor: default; }
-.spin-svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 5px 0 var(--shadow)); }
-.spin-rot { will-change: transform; transform-origin: 0 0; }
-.spin-label { fill: #fffaf0; font-family: var(--body); font-weight: 800; paint-order: stroke; stroke: rgba(43, 26, 16, 0.55); stroke-width: 0.6px; pointer-events: none; }
-.spin-svg.has-win .spin-slice { opacity: 0.45; transition: opacity 0.25s; }
-.spin-svg.has-win .spin-slice.win { opacity: 1; filter: brightness(1.15); }
-.spin-svg.has-win .spin-slice.win path { stroke: #e3a72f; stroke-width: 3; }
-.spin-pointer { position: absolute; left: 50%; top: -14px; width: 0; height: 0; transform: translateX(-50%); border-left: 15px solid transparent; border-right: 15px solid transparent; border-top: 30px solid var(--red); filter: drop-shadow(0 0 0 var(--line)) drop-shadow(0 3px 0 var(--shadow)); z-index: 2; }
-.spin-pointer::after { content: ''; position: absolute; left: -9px; top: -27px; border-left: 9px solid transparent; border-right: 9px solid transparent; border-top: 18px solid var(--red); }
+.spin-board, .spin-disc, .spin-frame { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.spin-board { border-radius: 50%; background: #2a170b; box-shadow: 0 12px 0 -2px rgba(0, 0, 0, 0.28), 0 18px 26px rgba(0, 0, 0, 0.4); }
+.spin-disc { will-change: transform; border-radius: 50%; }
+.spin-svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.spin-frame { pointer-events: none; overflow: visible; }
+.spin-label { fill: #fff4e0; font-family: var(--body); font-weight: 800; paint-order: stroke; stroke: rgba(30, 14, 5, 0.6); stroke-width: 0.9px; stroke-linejoin: round; pointer-events: none; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55); }
+.spin-labels, .spin-label { transition: opacity 0.7s ease; }
+.spin-wheel.fast .spin-label { opacity: 0.7; }
+.spin-q { font-family: var(--display); font-weight: 800; fill: #5a3a0e; }
+.spin-halo { opacity: 0; }
+.spin-wheel.glow .spin-halo { opacity: 0.55; }
+.spin-wheel.glow .spin-bulb { filter: brightness(1.2); }
+.spin-svg.has-win .spin-slice:not(.win) { opacity: 0.55; transition: opacity 0.3s; }
+.spin-slice.win path { stroke: #ffd45a; stroke-width: 3.4; animation: spin-win 0.75s ease-in-out 3; }
+@keyframes spin-win { 0%, 100% { stroke-opacity: 1; stroke-width: 3.4; } 50% { stroke-opacity: 0.35; stroke-width: 1.4; } }
+.spin-wheel.spinning .spin-bulb { animation: spin-twinkle 0.5s ease-in-out infinite alternate; }
+@keyframes spin-twinkle { from { opacity: 0.4; } to { opacity: 1; } }
+.spin-pointer { position: absolute; left: 50%; top: -5.5%; width: 12%; transform: translateX(-50%); z-index: 3; pointer-events: none; filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.3)); }
+.spin-pointer-in { transform-origin: 50% 22%; }
+.spin-pointer svg { display: block; width: 100%; height: auto; }
 .spin-go { font-size: 1.5rem; min-height: 64px; letter-spacing: 0.12em; }
-.spin-result { text-align: center; padding: 14px 16px; background: var(--card); color: var(--ink); border: 3px solid var(--line); border-radius: 18px; box-shadow: 0 4px 0 var(--shadow); }
-.spin-result.pop { animation: pop 0.45s; }
-.spin-result-name { font-family: var(--display); font-weight: 800; font-size: 2.2rem; line-height: 1.1; overflow-wrap: anywhere; }
-.spin-result-sub { font-weight: 800; color: var(--muted); margin-top: 4px; font-size: 1.15rem; }
-.spin-tools { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
-.spin-tools .chip { width: auto; flex: 1; }
-@media (prefers-reduced-motion: reduce) { .spin-result.pop { animation: none; } }
+.spin-go:disabled { opacity: 1; transform: translateY(4px); box-shadow: 0 0 0 var(--shadow), inset 0 3px 0 rgba(0, 0, 0, 0.15); background: #c4902a; letter-spacing: 0.04em; }
+.spin-result { text-align: center; padding: 14px 16px 16px; min-height: 148px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px; color: var(--ink); border: 4px solid var(--gold); border-radius: 20px; background: radial-gradient(ellipse at 50% 0%, rgba(255, 220, 130, 0.45), transparent 70%), var(--card); box-shadow: 0 4px 0 var(--shadow), 0 0 22px rgba(229, 168, 50, 0.45); }
+.spin-result.idle { box-shadow: 0 4px 0 var(--shadow); border-color: var(--line); }
+.spin-result.pop { animation: spin-pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1); }
+@keyframes spin-pop { from { transform: scale(0.82); opacity: 0; } to { transform: none; opacity: 1; } }
+.spin-kicker { font-variant: small-caps; font-weight: 800; letter-spacing: 0.1em; font-size: 0.95rem; color: var(--muted); }
+.spin-result-name { font-family: var(--display); font-weight: 800; font-size: 2.4rem; line-height: 1.1; overflow-wrap: anywhere; }
+.spin-result.idle .spin-result-name { font-size: 1.7rem; }
+.spin-result-sub { font-weight: 700; color: var(--muted); font-size: 1.05rem; }
+.spin-tags { display: flex; gap: 10px; justify-content: center; margin-top: 6px; }
+.spin-tag { font-weight: 800; letter-spacing: 0.12em; font-size: 0.95rem; padding: 6px 18px; color: #fff4e0; border: 3px solid var(--line); border-radius: 999px; box-shadow: 0 3px 0 var(--shadow); }
+.spin-tag.truth { background: #3f6a96; }
+.spin-tag.dare { background: #b23a26; }
+.spin-result.idle .spin-kicker, .spin-result.idle .spin-tags { display: none; }
+.spin-result:not(.idle) .spin-result-sub { display: none; }
+.spin-tools { display: flex; gap: 10px; align-items: stretch; }
+.spin-tools > * { flex: 1; width: auto; min-height: 52px; }
+.spin-tools .chip { font: 800 0.95rem var(--body); padding: 6px 10px; gap: 8px; }
+@media (prefers-reduced-motion: reduce) {
+  .spin-result.pop, .spin-slice.win path, .spin-wheel.spinning .spin-bulb { animation: none; }
+  .spin-labels, .spin-label { transition: none; }
+}
 
 @media print { body { display: none; } }
