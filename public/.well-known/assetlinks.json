@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.onrender.impostor_game_0aql.twa",
+        "sha256_cert_fingerprints": ["C3:38:E6:71:E9:2F:C5:2D:E6:F6:79:54:E0:15:9E:4A:61:14:2E:B6:87:19:D2:16:6D:AF:4E:AE:EC:F3:61:86"]
+      }
+    }]
