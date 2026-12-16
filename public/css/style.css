@@ -572,3 +572,38 @@ body::after { animation: drift 20s ease-in-out infinite alternate-reverse; }
 }
 
 @media print { body { display: none; } }
+
+/* ---- card reveal fits one phone screen (portrait): no scrolling to reach "Next player" ---- */
+@media not ((orientation: landscape) and (max-height: 560px)) {
+  body.holding { padding-top: 10px; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  body.holding .shell {
+    display: flex; flex-direction: column;
+    height: calc(100vh - 20px - env(safe-area-inset-bottom));
+    height: calc(100dvh - 20px - env(safe-area-inset-bottom));
+    padding-top: 16px; padding-bottom: 18px;
+  }
+  body.holding .top { margin-bottom: 14px; padding-bottom: 12px; }
+  body.holding .foot { display: none; }
+  body.holding #app, body.holding .screen, body.holding .holdwrap { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+  body.holding .holdwrap { gap: 14px; justify-content: center; }
+  /* the card takes whatever height is left, between 200px and 460px */
+  body.holding .holdcard.big { flex: 1 1 auto; width: min(100%, 420px); height: auto; min-height: 200px; max-height: 460px; margin-bottom: 0; }
+  body.holding .holdcard.big .flip { position: absolute; inset: 0; height: auto; }
+  body.holding .holdside { flex: none; gap: 10px; }
+  body.holding .holdside h1 { font-size: 1.55rem; }
+}
+/* shorter phones: drop the extra lines first, the button always stays on screen */
+@media (orientation: portrait) and (max-height: 780px) {
+  body.holding .holdside .quip { display: none; }
+}
+@media (orientation: portrait) and (max-height: 690px) {
+  body.holding .holdside .hint { display: none; }
+  body.holding .holdcard.big .face { padding: 18px 16px; gap: 10px; }
+  body.holding .holdcard.big .face.front { padding-top: 40px; }
+  body.holding .holdcard.big .corner { top: 14px; }
+  body.holding .holdcard.big .word { font-size: clamp(2rem, 10vmin, 3.2rem); }
+}
+@media (orientation: portrait) and (max-height: 600px) {
+  body.holding .top { display: none; }
+  body.holding .holdcard.big .tip { display: none; }
+}
