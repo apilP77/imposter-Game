@@ -30,17 +30,29 @@ export function startSpin() {
   namesScreen();
 }
 
-const colorFor = (i, n) => {
-  let c = i % COLORS.length;
-  if (i === n - 1 && n > 1 && c === 0) c = 1; // don't let the last slice match the first
-  return COLORS[c];
+const QUIPS = ['No take-backs.', 'Choose wisely… or bravely.', 'The wheel knows your secrets.', 'Lie in Truth and the wheel will remember.', 'Spin first, regret later.', 'Fate has terrible taste.'];
+
+// Slice colours: COLORS, shifted lighter / darker on alternate slices so neighbours never look alike.
+const mix = (hex, to, t) => {
+  const a = [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
+  const b = [1, 3, 5].map((k) => parseInt(to.slice(k, k + 2), 16));
+  return '#' + a.map((v, k) => Math.round(v + (b[k] - v) * t).toString(16).padStart(2, '0')).join('');
 };
+// Warm, lively game-show colours (neighbours alternate warm / cool and light / deep).
+const SLICE_PALETTE = ['#d8503a', '#2f8f83', '#e8a22e', '#4a72b8', '#c2457a', '#5a9a46', '#e0742c', '#7a5bb5', '#c9372f', '#2a8aa8', '#d9b43a', '#a24a8c'];
+function sliceColors(i, n) {
+  let c = i % SLICE_PALETTE.length;
+  if (i === n - 1 && n > 1 && c === 0) c = 5; // the last slice must not match the first
+  const base = SLICE_PALETTE[c];
+  return base;
+}
 
 /* ---------- Screen 1: names ---------- */
 function namesScreen() {
   const list = h('ul', { class: 'list spin-list', 'aria-label': 'Players' });
   const input = h('input', { class: 'input', type: 'text', maxlength: String(NAME_MAX), autocomplete: 'off', placeholder: 'Type a name', 'aria-label': 'Player name' });
-  const count = h('p', { class: 'hint' });
+  const count = h('p', { class: 'hint center' });
+  const empty = h('p', { class: 'spin-empty' }, 'Nobody yet. Type a name above and tap Add.');
   const start = btn('Start spinning', { kind: 'primary', onclick: () => S.names.length >= SPIN_MIN && wheelScreen(), disabled: true });
 
   const render = () => {
@@ -49,7 +61,7 @@ function namesScreen() {
         h(
           'li',
           { class: 'spin-row' },
-          h('span', { class: 'spin-dot', style: `background:${COLORS[i % COLORS.length]}` }),
+          h('span', { class: 'av', style: `--c:${SLICE_PALETTE[i % SLICE_PALETTE.length]}`, 'aria-hidden': 'true' }, [...name][0].toUpperCase()),
           h('span', { class: 'spin-name' }, name),
           h('button', { class: 'btn small icon', type: 'button', 'aria-label': `Remove ${name}`, onclick: () => (S.names.splice(i, 1), save(), render()) }, '×')
         )
@@ -58,6 +70,8 @@ function namesScreen() {
     const n = S.names.length;
     count.textContent = n < SPIN_MIN ? `Add at least ${SPIN_MIN} players (${n} so far).` : `${n} of ${SPIN_MAX} players.`;
     start.disabled = n < SPIN_MIN;
+    list.hidden = !n;
+    empty.hidden = !!n;
   };
   const add = () => {
     const r = addName(S.names, input.value, NAME_MAX);
@@ -74,50 +88,82 @@ function namesScreen() {
   render();
 
   setMain(
-    ...title("Who's playing?", 'Add everyone, then spin to see who has to pick Truth or Dare.'),
-    h('div', { class: 'spin-add' }, input, btn('Add', { onclick: add, kind: 'small' })),
-    list,
-    count,
-    start
+    h(
+      'div',
+      { class: 'spin-stage' },
+      ...title("Who's playing?", 'Add everyone, then spin to see who has to pick Truth or Dare.'),
+      h('div', { class: 'spin-add' }, input, btn('Add', { onclick: add, kind: 'small' })),
+      list,
+      empty,
+      count,
+      start
+    )
   );
 }
 
 /* ---------- Screen 2: the wheel ---------- */
 const NS = 'http://www.w3.org/2000/svg';
-const el = (tag, attrs = {}) => {
+const el = (tag, attrs = {}, ...kids) => {
   const n = document.createElementNS(NS, tag);
   for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+  kids.forEach((k) => n.append(k));
   return n;
 };
+const stops = (...list) => list.map(([o, c, a]) => el('stop', { offset: o, 'stop-color': c, ...(a != null ? { 'stop-opacity': a } : {}) }));
+const GOLD = '#e5a832';
+const R = 84; // slice radius; the rim sits between 84 and 100
 
-/** Build the wheel as SVG (viewBox -100..100, sharp at any size). Slice 0 starts at 12 o'clock, going clockwise. */
-function buildWheel(names) {
+/** Spinning part: slices + names (SVG, viewBox -100..100). Slice 0 starts at 12 o'clock, going clockwise. */
+function buildDisc(names) {
   const n = names.length;
   const size = 360 / n;
   const svg = el('svg', { viewBox: '-100 -100 200 200', class: 'spin-svg', 'aria-hidden': 'true', focusable: 'false' });
-  const rot = el('g', { class: 'spin-rot' });
+  const defs = el('defs');
+  const slicesG = el('g');
+  const labels = el('g', { class: 'spin-labels' });
   const slices = [];
-  const R = 96;
   names.forEach((name, i) => {
+    const col = sliceColors(i, n);
     const a0 = ((i * size - 90) * Math.PI) / 180;
     const a1 = (((i + 1) * size - 90) * Math.PI) / 180;
+    const d = `M0 0 L${(R * Math.cos(a0)).toFixed(3)} ${(R * Math.sin(a0)).toFixed(3)} A${R} ${R} 0 ${size > 180 ? 1 : 0} 1 ${(R * Math.cos(a1)).toFixed(3)} ${(R * Math.sin(a1)).toFixed(3)}Z`;
     const g = el('g', { class: 'spin-slice' });
-    const d = n === 1 ? '' : `M0 0 L${(R * Math.cos(a0)).toFixed(3)} ${(R * Math.sin(a0)).toFixed(3)} A${R} ${R} 0 ${size > 180 ? 1 : 0} 1 ${(R * Math.cos(a1)).toFixed(3)} ${(R * Math.sin(a1)).toFixed(3)}Z`;
-    g.append(el('path', { d, fill: colorFor(i, n), stroke: '#2b1a10', 'stroke-width': 1.2, 'stroke-linejoin': 'round' }));
-    // Name runs from near the rim toward the centre, centred in the slice.
+    g.append(el('path', { d, fill: col, stroke: '#1f130b', 'stroke-width': 1.8, 'stroke-linejoin': 'round' }));
+    // Names always read upright: slices on the left half are flipped 180 degrees.
     const mid = i * size + size / 2;
-    const arc = (2 * Math.PI * 62 * size) / 360; // slice width at ~62% radius
-    const fs = Math.max(4.5, Math.min(11, arc * 0.55));
-    const maxChars = Math.max(3, Math.floor(60 / (fs * 0.58)));
-    const t = el('text', { x: 88, y: 0, 'font-size': fs.toFixed(2), 'text-anchor': 'end', 'dominant-baseline': 'central', transform: `rotate(${mid - 90})`, class: 'spin-label' });
-    t.textContent = fitName(name, maxChars);
+    const left = mid > 180;
+    const shown = fitName(name, 12);
+    const chars = [...shown].length;
+    const arc = (2 * Math.PI * 55 * size) / 360; // slice width at ~65% radius
+    const fs = Math.max(5, Math.min(15, arc * 0.62, 54 / (chars * 0.62)));
+    const t = el('text', {
+      x: left ? -(R - 7) : R - 7, y: 0, 'font-size': fs.toFixed(2), 'text-anchor': left ? 'start' : 'end', 'dominant-baseline': 'central',
+      transform: `rotate(${left ? mid + 90 : mid - 90})`, class: 'spin-label',
+    });
+    t.textContent = shown;
+    labels.append(t);
     g.append(t);
-    rot.append(g);
+    slicesG.append(g);
     slices.push(g);
   });
-  svg.append(rot, el('circle', { r: 9, fill: '#fffaf0', stroke: '#2b1a10', 'stroke-width': 2 }), el('circle', { r: 96.6, fill: 'none', stroke: '#2b1a10', 'stroke-width': 2.4 }));
-  return { svg, rot, slices };
+  svg.append(defs, slicesG);
+  return { svg, slices };
 }
+
+/** Fixed part on top of the disc: gloss, wood rim with bulbs, coin hub. */
+function buildFrame() {
+  const svg = el('svg', { viewBox: '-100 -100 200 200', class: 'spin-frame', 'aria-hidden': 'true', focusable: 'false' });
+  // Dark ring with a thin gold edge and a plain gold hub: the colours are the star, nothing else competes.
+  const ring = `M-100 0a100 100 0 1 0 200 0a100 100 0 1 0 -200 0ZM-${R} 0a${R} ${R} 0 1 1 ${2 * R} 0a${R} ${R} 0 1 1 -${2 * R} 0Z`;
+  svg.append(el('path', { d: ring, 'fill-rule': 'evenodd', fill: '#24160c' }));
+  svg.append(el('circle', { r: 99.4, fill: 'none', stroke: '#0f0804', 'stroke-width': 1.2 }));
+  svg.append(el('circle', { r: 96, fill: 'none', stroke: 'rgba(255,244,224,0.14)', 'stroke-width': 1 }));
+  svg.append(el('circle', { r: R + 0.6, fill: 'none', stroke: GOLD, 'stroke-width': 1.6 }));
+  svg.append(el('circle', { r: 13, fill: GOLD, stroke: '#1f130b', 'stroke-width': 2.4 }), el('circle', { r: 4.2, fill: '#1f130b' }));
+  return svg;
+}
+
+const pointerSvg = `<svg viewBox="0 0 44 56" aria-hidden="true" focusable="false"><path d="M22 53 L4 18 A19 19 0 1 1 40 18 Z" fill="#e5a832" stroke="#2b1a10" stroke-width="3.4" stroke-linejoin="round"/><circle cx="22" cy="18" r="6" fill="#c4442f" stroke="#2b1a10" stroke-width="2.6"/></svg>`;
 
 function wheelScreen() {
   const names = [...S.names];
@@ -125,12 +171,31 @@ function wheelScreen() {
   const skipOn = () => S.skipLast && n > 2;
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const { svg, rot, slices } = buildWheel(names);
-  const pointer = h('div', { class: 'spin-pointer', 'aria-hidden': 'true' });
-  const wheel = h('div', { class: 'spin-wheel', role: 'button', tabindex: '0', 'aria-label': 'Spin the wheel' }, svg, pointer);
-  const resultName = h('div', { class: 'spin-result-name' });
-  const result = h('div', { class: 'spin-result', role: 'status', 'aria-live': 'polite' }, resultName, h('div', { class: 'spin-result-sub' }, 'Truth or Dare?'));
-  result.hidden = true;
+  const { svg, slices } = buildDisc(names);
+  const disc = h('div', { class: 'spin-disc' }, svg);
+  const pointerIn = h('div', { class: 'spin-pointer-in', html: pointerSvg });
+  const wheel = h(
+    'div',
+    { class: 'spin-wheel', role: 'button', tabindex: '0', 'aria-label': 'Spin the wheel' },
+    h('div', { class: 'spin-board' }),
+    disc,
+    buildFrame(),
+    h('div', { class: 'spin-pointer' }, pointerIn)
+  );
+
+  // Result card: idle ("Who's next?") before and during a spin, spotlight after.
+  const kicker = h('div', { class: 'spin-kicker' }, 'The wheel has chosen…');
+  const resultName = h('div', { class: 'spin-result-name' }, "Who's next?");
+  const sub = h('div', { class: 'spin-result-sub' }, 'Tap SPIN or the wheel');
+  const tags = h('div', { class: 'spin-tags', 'aria-label': 'Truth or Dare' }, h('span', { class: 'spin-tag truth' }, 'TRUTH'), h('span', { class: 'spin-tag dare' }, 'DARE'));
+  const result = h('div', { class: 'spin-result idle', role: 'status', 'aria-live': 'polite' }, kicker, resultName, sub, tags);
+  const showIdle = (name, text) => {
+    result.classList.add('idle');
+    result.classList.remove('pop');
+    resultName.textContent = name;
+    sub.textContent = text;
+  };
+
   const spinBtn = btn('SPIN', { kind: 'primary', onclick: () => spin() });
   spinBtn.classList.add('spin-go');
   const skipChip = h('button', { class: 'chip', type: 'button', 'aria-pressed': String(skipOn()), onclick: () => ((S.skipLast = !S.skipLast), syncChip()) }, 'Skip last person');
@@ -147,16 +212,23 @@ function wheelScreen() {
   let alive = true;
   onLeave(() => ((alive = false), cancelAnimationFrame(raf)));
 
-  const apply = (deg) => (rot.style.transform = `rotate(${deg}deg)`);
+  const apply = (deg) => (disc.style.transform = `rotate(${deg}deg)`);
+  const wiggle = () => {
+    if (reduced() || !pointerIn.animate) return;
+    pointerIn.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(-17deg)', offset: 0.35 }, { transform: 'rotate(0)' }], { duration: 130, easing: 'ease-out' });
+  };
 
   function spin() {
     if (spinning || !alive) return;
     spinning = true;
     spinBtn.disabled = true;
+    spinBtn.textContent = 'Spinning…';
     wheel.setAttribute('aria-disabled', 'true');
-    result.hidden = true;
+    wheel.classList.remove('glow');
+    wheel.classList.add('spinning', 'fast');
     svg.classList.remove('has-win');
     slices.forEach((s) => s.classList.remove('win'));
+    showIdle('Round and round…', 'Good luck.');
 
     const last = S.lastName == null ? -1 : names.indexOf(S.lastName);
     const winner = pickWinner(n, last, skipOn()); // decided first, then animated
@@ -178,8 +250,9 @@ function wheelScreen() {
       const b = Math.floor(cur / size);
       if (b !== lastBoundary) {
         lastBoundary = b;
-        if (now - lastTick > 45) (sfx.tick(), (lastTick = now)); // don't machine-gun on fast spins
+        if (now - lastTick > 45) (sfx.tick(), wiggle(), (lastTick = now)); // don't machine-gun on fast spins
       }
+      if (t > 0.5) wheel.classList.remove('fast'); // names fade back in as it slows
       if (t < 1) raf = requestAnimationFrame(frame);
       else done(to, winner);
     };
@@ -191,30 +264,37 @@ function wheelScreen() {
     apply(to);
     spinning = false;
     spinBtn.disabled = false;
+    spinBtn.textContent = 'SPIN AGAIN';
     wheel.removeAttribute('aria-disabled');
+    wheel.classList.remove('spinning', 'fast');
+    wheel.classList.add('glow');
     const idx = sliceAtAngle(to, n); // what the pointer really shows (equals winner)
     S.lastName = names[idx ?? winner];
     svg.classList.add('has-win');
+    slices[idx].parentNode.append(slices[idx]); // draw the winner on top so its outline isn't covered
     slices[idx].classList.add('win');
     resultName.textContent = `${names[idx]}!`;
-    result.hidden = false;
-    result.classList.remove('pop');
+    result.classList.remove('idle', 'pop');
     void result.offsetWidth;
     result.classList.add('pop');
     sfx.ding();
-    confetti();
+    confetti(['#e5a832', '#fff4e0', '#a8321f', '#ffd45a']);
     navigator.vibrate?.(60);
-    spinBtn.textContent = 'SPIN AGAIN';
   }
 
   wheel.addEventListener('click', spin);
   wheel.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), spin()));
 
   setMain(
-    ...title('Spin the wheel'),
-    wheel,
-    spinBtn,
-    result,
-    h('div', { class: 'spin-tools' }, skipChip, btn('Edit names', { kind: 'small', onclick: () => !spinning && namesScreen() }))
+    h(
+      'div',
+      { class: 'spin-stage' },
+      h('div', { class: 'spin-head' }, h('h1', { tabindex: '-1' }, 'Spin the wheel'), h('span', { class: 'spin-count' }, `${n} players`)),
+      h('p', { class: 'quip' }, QUIPS[randInt(QUIPS.length)]),
+      wheel,
+      spinBtn,
+      result,
+      h('div', { class: 'spin-tools' }, skipChip, btn('Edit names', { onclick: () => !spinning && namesScreen() }))
+    )
   );
 }
