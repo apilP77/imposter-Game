@@ -29,7 +29,7 @@ export const cardWord = (word) => word || 'No word';
 /** Fill (or clear, with role = null) the role badge on a card. The role is only in the page while it is showing. */
 export function setRoleBadge(el, role) {
   if (!role) return (el.textContent = '');
-  el.textContent = ROLE[role].label;
+  el.replaceChildren(h('span', { class: 'ri', html: role === 'impostor' ? icons.mask : icons.shield }), ROLE[role].label);
 }
 
 /** Row for a player: avatar, name, optional tag. */
