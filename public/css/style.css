@@ -633,3 +633,10 @@ body::after { animation: drift 20s ease-in-out infinite alternate-reverse; }
 }
 @keyframes card-lift { 0%, 100% { translate: 0 0; scale: 1; } 50% { translate: 0 -12px; scale: 1.05; } }
 @keyframes card-shadow { 0%, 100% { opacity: 0; transform: none; } 50% { opacity: 1; transform: translateY(10px) scaleX(0.7); } }
+
+/* White glaze sweeping across the card as it turns over */
+@media (prefers-reduced-motion: no-preference) {
+  .flip.turn .face.front { overflow: hidden; }
+  .flip.turn .face.front::after { content: ''; position: absolute; top: -20%; bottom: -20%; left: 0; width: 55%; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2) 30%, rgba(255, 255, 255, 0.7) 50%, rgba(255, 255, 255, 0.2) 70%, transparent); transform: translateX(-160%) skewX(-18deg); animation: card-glaze 0.8s ease-in-out 0.35s forwards; }
+}
+@keyframes card-glaze { to { transform: translateX(320%) skewX(-18deg); } }
