@@ -276,6 +276,7 @@ function cardScreen() {
     setRoleBadge(role, cardShown ? v.role : null);
     tip.textContent = cardShown ? tipText : '';
     flip.classList.toggle('flipped', cardShown);
+    flip.classList.toggle('turn', cardShown); // animate only on a tap, not when the screen redraws
     cardShown ? sfx.flipUp() : sfx.flipDown();
   });
   setMain(

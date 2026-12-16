@@ -108,7 +108,7 @@ function holdScreen(i) {
     role.className = 'rolebadge ' + (i === G.impostor ? 'imp' : 'grp');
     tip.textContent = roleTip(i === G.impostor ? 'impostor' : 'group', wordFor(i));
     front.classList.toggle('imp', i === G.impostor);
-    flip.classList.add('flipped');
+    flip.classList.add('flipped', 'turn');
     sfx.flipUp();
     if (!revealed) {
       revealed = true;
@@ -121,7 +121,7 @@ function holdScreen(i) {
     word.textContent = ''; // the word and role leave the page the instant the finger lifts
     setRoleBadge(role, null);
     tip.textContent = '';
-    flip.classList.remove('flipped');
+    flip.classList.remove('flipped', 'turn');
     sfx.flipDown();
   }
 
