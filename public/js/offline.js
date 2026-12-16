@@ -108,6 +108,7 @@ function holdScreen(i) {
     role.className = 'rolebadge ' + (i === G.impostor ? 'imp' : 'grp');
     tip.textContent = roleTip(i === G.impostor ? 'impostor' : 'group', wordFor(i));
     front.classList.toggle('imp', i === G.impostor);
+    front.classList.toggle('grp', i !== G.impostor);
     flip.classList.add('flipped');
     sfx.flipUp();
     if (!revealed) {
@@ -146,17 +147,20 @@ function holdScreen(i) {
 
   // Hide whenever the page loses focus/visibility or the phone rotates: the word is never visible while it is being passed.
   const hideAll = () => end();
+  // Phones fire 'resize' whenever the address bar slides in or out. Only a real width change (rotation) should hide the card.
+  const w0 = window.innerWidth;
+  const onResize = () => window.innerWidth !== w0 && end();
   const vis = () => document.visibilityState !== 'visible' && end();
   window.addEventListener('blur', hideAll);
   window.addEventListener('pagehide', hideAll);
-  window.addEventListener('resize', hideAll);
+  window.addEventListener('resize', onResize);
   window.addEventListener('orientationchange', hideAll);
   document.addEventListener('visibilitychange', vis);
   onLeave(() => {
     end();
     window.removeEventListener('blur', hideAll);
     window.removeEventListener('pagehide', hideAll);
-    window.removeEventListener('resize', hideAll);
+    window.removeEventListener('resize', onResize);
     window.removeEventListener('orientationchange', hideAll);
     document.removeEventListener('visibilitychange', vis);
   });
