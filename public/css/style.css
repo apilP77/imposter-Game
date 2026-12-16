@@ -623,23 +623,13 @@ body::after { animation: drift 20s ease-in-out infinite alternate-reverse; }
 .holdcard.big .tip { font-size: 0.9rem; line-height: 1.35; }
 @media (orientation: portrait) and (max-height: 700px) { body.holding .holdcard.big .tip { display: none; } }
 
-/* Flip animation: lift, turn, overshoot and settle, then a shine and the contents pop in */
-.holdcard.big .flip { transition: transform 0.35s cubic-bezier(0.3, 0.7, 0.3, 1); }
+/* Flip animation: one slow, clean 3D turn; the card lifts off the table and its shadow follows */
+.holdcard.big { perspective: 1400px; }
+.holdcard.big .flip { transition: transform 0.75s cubic-bezier(0.45, 0.05, 0.2, 1); }
+.holdcard.big::after { content: ''; position: absolute; left: 8%; right: 8%; bottom: -8px; height: 18px; z-index: -1; border-radius: 50%; background: rgba(0, 0, 0, 0.45); filter: blur(9px); opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {
-  .holdcard.big .flip.turn { animation: card-turn 0.65s cubic-bezier(0.3, 0.6, 0.25, 1) both; }
-  .flip.turn .face.front { overflow: hidden; }
-  .flip.turn .face.front::after { content: ''; position: absolute; top: -20%; bottom: -20%; left: 0; width: 45%; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(255, 240, 200, 0.38), transparent); transform: translateX(-160%) skewX(-18deg); animation: card-shine 0.7s ease-out 0.38s forwards; }
-  .flip.turn .face.front > * { animation: card-pop 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.5) 0.28s both; }
-  .flip.turn .face.front > .small { animation-delay: 0.34s; }
-  .flip.turn .face.front > .word { animation-delay: 0.4s; }
-  .flip.turn .face.front > .tip { animation-delay: 0.48s; }
+  .holdcard.big .flip.turn { animation: card-lift 0.75s ease-in-out; }
+  .holdcard.big:has(.flip.turn)::after { animation: card-shadow 0.75s ease-in-out; }
 }
-@keyframes card-turn {
-  0% { transform: translateY(0) rotateY(0) rotateZ(0) scale(1); }
-  35% { transform: translateY(-14px) rotateY(75deg) rotateZ(-3deg) scale(1.07); }
-  70% { transform: translateY(-6px) rotateY(194deg) rotateZ(1.5deg) scale(1.04); }
-  86% { transform: translateY(0) rotateY(174deg) rotateZ(0) scale(0.99); }
-  100% { transform: translateY(0) rotateY(180deg) rotateZ(0) scale(1); }
-}
-@keyframes card-shine { to { transform: translateX(340%) skewX(-18deg); } }
-@keyframes card-pop { from { opacity: 0; transform: translateY(12px) scale(0.8); } to { opacity: 1; transform: none; } }
+@keyframes card-lift { 0%, 100% { translate: 0 0; scale: 1; } 50% { translate: 0 -12px; scale: 1.05; } }
+@keyframes card-shadow { 0%, 100% { opacity: 0; transform: none; } 50% { opacity: 1; transform: translateY(10px) scaleX(0.7); } }
