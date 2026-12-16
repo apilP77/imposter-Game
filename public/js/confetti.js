@@ -4,7 +4,7 @@ import { randInt } from './core.js';
 const rnd = () => randInt(1_000_000) / 1_000_000;
 const COLORS = ['#e3a72f', '#a8321f', '#2f6b3a', '#fffaf0', '#476a8c'];
 
-export function confetti(palette = COLORS) {
+export function confetti() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const cv = document.createElement('canvas');
@@ -16,7 +16,7 @@ export function confetti(palette = COLORS) {
   g.scale(dpr, dpr);
   const bits = Array.from({ length: 130 }, () => ({
     x: rnd() * innerWidth, y: -20 - rnd() * 260, w: 8 + rnd() * 8, h: 5 + rnd() * 5,
-    vx: (rnd() - 0.5) * 3, vy: 2 + rnd() * 3.5, r: rnd() * 6.28, vr: (rnd() - 0.5) * 0.3, c: palette[randInt(palette.length)],
+    vx: (rnd() - 0.5) * 3, vy: 2 + rnd() * 3.5, r: rnd() * 6.28, vr: (rnd() - 0.5) * 0.3, c: COLORS[randInt(COLORS.length)],
   }));
   const t0 = performance.now();
   (function frame(now) {
