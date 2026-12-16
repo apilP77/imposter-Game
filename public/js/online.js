@@ -267,7 +267,7 @@ function cardScreen() {
     'div',
     { class: 'flip' + (cardShown ? ' flipped' : '') },
     h('div', { class: 'face back' }, h('span', { class: 'logo-lg', html: icons.logo }), h('div', { class: 'big' }, 'Tap to show your card'), h('div', { class: 'small' }, 'Tap again to hide it')),
-    h('div', { class: 'face front ' + (imp ? 'imp' : 'grp') }, h('div', { class: 'corner' }, `Category: ${v.category}`), role, h('div', { class: 'small' }, 'Your word is'), word, tip)
+    h('div', { class: 'face front' + (imp ? ' imp' : '') }, h('div', { class: 'corner' }, `Category: ${v.category}`), role, h('div', { class: 'small' }, 'Your word is'), word, tip)
   );
   const card = h('button', { class: 'holdcard big', type: 'button', 'aria-label': 'Show or hide your card' }, flip);
   card.addEventListener('click', () => {

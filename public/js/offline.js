@@ -108,7 +108,6 @@ function holdScreen(i) {
     role.className = 'rolebadge ' + (i === G.impostor ? 'imp' : 'grp');
     tip.textContent = roleTip(i === G.impostor ? 'impostor' : 'group', wordFor(i));
     front.classList.toggle('imp', i === G.impostor);
-    front.classList.toggle('grp', i !== G.impostor);
     flip.classList.add('flipped');
     sfx.flipUp();
     if (!revealed) {
