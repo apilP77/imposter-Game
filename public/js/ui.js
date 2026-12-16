@@ -5,7 +5,7 @@ const svg = (inner) =>
   `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${inner}</svg>`;
 
 export const icons = {
-  logo: svg('<rect x="10" y="5" width="28" height="38" rx="5"/><path d="M19 19a5.2 5.2 0 1 1 7.2 4.8c-1.5.8-2.2 1.8-2.2 3.4"/><path d="M24 34v.5"/>'),
+  logo: svg('<g transform="rotate(-6 24 24)"><rect x="9" y="3" width="30" height="42" rx="7"/><path d="M17.500 14.500a6.500 6.500 0 1 1 9.800 5.600c-2 1.200-3.300 2.300-3.300 4.400"/><circle cx="17.500" cy="35.500" r="4.600"/><circle cx="30.500" cy="35.500" r="4.600"/><circle cx="19.300" cy="36" r="1.700" fill="currentColor" stroke="none"/><circle cx="32.300" cy="36" r="1.700" fill="currentColor" stroke="none"/></g>'),
   headset: svg('<path d="M8 29v-5a16 16 0 0 1 32 0v5"/><rect x="6" y="27" width="9" height="13" rx="3.5"/><rect x="33" y="27" width="9" height="13" rx="3.5"/><path d="M37.5 40c0 4-4 5-9 5H25"/>'),
   spark: svg('<path d="M24 4c1.5 11 5 17 16 20-11 3-14.500 9-16 20-1.500-11-5-17-16-20 11-3 14.500-9 16-20z"/>'),
   mask: svg('<path d="M5 15c6-4 12-4 19 0 7-4 13-4 19 0 0 11-4 19-12 19-4 0-5-3-7-5-2 2-3 5-7 5-8 0-12-8-12-19z"/><circle cx="16" cy="23" r="2.6"/><circle cx="32" cy="23" r="2.6"/>'),

@@ -174,7 +174,6 @@ function holdScreen(i) {
         { class: 'holdside' },
         h('p', { class: 'eyebrow' }, `Card ${i + 1} of ${G.names.length}. Only you should look`),
         h('h1', { tabindex: '-1' }, `${G.names[i]}, hold the card`),
-        h('p', { class: 'hint' }, 'Press and hold to see your word. Let go to hide it. Tap Next player and pass the phone.'),
         pass,
         h('p', { class: 'quip' }, lookAway())
       )
