@@ -1,10 +1,11 @@
 import { h, setMain, icons, toast, heroArt } from './ui.js';
 import { title } from './screens.js';
 import * as offline from './offline.js';
+import { startSpin } from './spin.js';
 import { sfx, isMuted, setMuted } from './sound.js';
 import { homeQuip } from './jokes.js';
 
-let mode = null; // 'offline' | 'online' | null
+let mode = null; // 'offline' | 'online' | 'spin' | null
 let online = null; // lazy-loaded so Offline mode needs nothing else
 
 document.getElementById('logo').innerHTML = icons.logo;
@@ -89,6 +90,11 @@ function home(force = false) {
         mode = 'offline';
         keepAwake();
         offline.startOffline();
+      }),
+      choice(icons.wheel, 'Spin the Wheel', 'Add names, spin, and whoever it lands on picks Truth or Dare.', () => {
+        mode = 'spin';
+        keepAwake();
+        startSpin();
       })
     ),
     h('button', { class: 'btn', type: 'button', onclick: () => (how.showModal(), (how.scrollTop = 0)) }, 'How to play')

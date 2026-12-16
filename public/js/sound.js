@@ -55,7 +55,8 @@ function noise(dur, vol, at = 0, cutoff = 1500) {
 const buzz = (ms) => navigator.vibrate?.(ms);
 
 export const sfx = {
-  tick: () => tone(900, 0.04, { type: 'square', vol: 0.05 }),
+  tick: () => tone(1100, 0.035, { type: 'triangle', vol: 0.05 }),
+  ding: () => (tone(988, 0.5, { vol: 0.12 }), tone(1319, 0.7, { vol: 0.09, at: 0.09 })),
   tap: () => tone(520, 0.06, { type: 'square', vol: 0.04 }),
   flipUp: () => (noise(0.12, 0.12, 0, 3000), tone(300, 0.12, { type: 'triangle', vol: 0.08, slide: 400 })),
   flipDown: () => (noise(0.1, 0.1, 0, 2000), tone(600, 0.1, { type: 'triangle', vol: 0.06, slide: -350 })),
