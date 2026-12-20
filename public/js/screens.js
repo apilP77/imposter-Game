@@ -188,7 +188,7 @@ export function resultScreen({ winner, reason, outName, impostorName, impostorCo
 
 
 /** A single-choice row of chips. options: [[value, label]] */
-function choiceChips(options, current, onPick) {
+export function choiceChips(options, current, onPick) {
   const chips = options.map(([value, label]) => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(value === current) }, label));
   chips.forEach((chip, i) =>
     chip.addEventListener('click', () => {

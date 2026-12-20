@@ -1,12 +1,13 @@
 // Authoritative room rules for online mode (pure functions over one room object: no sockets, no storage).
 // The Durable Object / RoomCore keeps the room object; there is no global room registry. The server picks the impostor and the words and
 // tells each player ONLY their own card. After the cards are dealt, the group plays out loud in their call.
-import { randInt, ROOM_ALPHABET as ALPHABET, setupRound, sanitizeText, cleanPairs, MIN_PLAYERS, MAX_PLAYERS, NAME_MAX } from '../public/js/core.js';
+import { randInt, ROOM_ALPHABET as ALPHABET, setupRound, sanitizeText, cleanPairs, tally, isGuessCorrect, GUESS_MAX, MIN_PLAYERS, MAX_PLAYERS, NAME_MAX } from '../public/js/core.js';
 import { CATEGORIES, CUSTOM_ID } from '../public/js/words.js';
 
 export const ROOM_TTL = 3 * 60 * 60 * 1000; // hard expiry: 3 hours
 export const IDLE_TTL = 45 * 60 * 1000; // idle expiry
 export const EMPTY_TTL = 30 * 60 * 1000; // nobody connected for this long: the room is deleted
+export const TALK_MINUTES = [2, 3, 5]; // how long the group talks before the vote opens
 
 export class GameError extends Error {}
 const fail = (msg) => {
@@ -102,7 +103,16 @@ function deal(room) {
   if (room.players.length < MIN_PLAYERS) fail(`You need at least ${MIN_PLAYERS} players.`);
   const r = setupRound({ count: room.players.length, used: room.used || [], ...room.opts });
   room.used = r.used;
+  room.round = (room.round || 0) + 1;
   room.secret = {
+    stage: 'clues', // 'clues' -> 'vote' -> 'guess' (impostor caught) -> 'done'
+    voteAt: Date.now() + room.opts.minutes * 60_000,
+    votes: {}, // voter pid -> target pid
+    tied: null, // the tied players, during the one revote
+    rows: [],
+    result: null,
+    impostorName: room.players[r.impostor].name, // kept in case they leave before the result
+    impostorColor: room.players[r.impostor].color,
     impostor: room.players[r.impostor].pid,
     starterName: room.players[r.order[0]].name,
     groupWord: r.groupWord,
@@ -126,6 +136,7 @@ export function startGame(room, p, d) {
     custom,
     noWord: d.noWord === true,
     hideCategory: d.hideCategory === true,
+    minutes: TALK_MINUTES.includes(d.minutes) ? d.minutes : 3,
   };
   deal(room);
 }
@@ -134,6 +145,87 @@ export function newRound(room, p) {
   if (room.host !== p.pid) fail('Only the host can deal a new round.');
   if (room.phase !== 'play') fail('Start the game first.');
   deal(room);
+}
+
+/* ---------- vote, last guess, result ---------- */
+function openVote(room) {
+  room.secret.stage = 'vote';
+  room.secret.votes = {};
+}
+
+/** Open the vote once the talking time is over. Returns true if it just opened. */
+export function openVoteIfDue(room, now = Date.now()) {
+  if (room?.phase !== 'play' || room.secret.stage !== 'clues' || now < room.secret.voteAt) return false;
+  openVote(room);
+  return true;
+}
+
+/** The host may open the vote before the timer ends. */
+export function callVote(room, p) {
+  if (room.host !== p.pid) fail('Only the host can start the vote early.');
+  if (room.phase !== 'play' || room.secret.stage !== 'clues') fail('The vote cannot start now.');
+  openVote(room);
+  touch(room);
+}
+
+const candidates = (room) => room.secret.tied || room.players.map((q) => q.pid);
+
+export function castVote(room, p, d) {
+  if (room.phase !== 'play' || room.secret.stage !== 'vote') fail('Voting is not open.');
+  const s = room.secret;
+  if (s.votes[p.pid]) fail('You already voted.');
+  if (d.id === p.pid || !candidates(room).includes(d.id)) fail('Pick another player.');
+  s.votes[p.pid] = d.id;
+  touch(room);
+  if (room.players.every((q) => s.votes[q.pid])) countVotes(room);
+}
+
+/** The host may count without waiting for someone who is away. */
+export function closeVote(room, p) {
+  if (room.host !== p.pid) fail('Only the host can count the votes early.');
+  if (room.phase !== 'play' || room.secret.stage !== 'vote') fail('Voting is not open.');
+  if (!Object.keys(room.secret.votes).length) fail('Nobody has voted yet.');
+  countVotes(room);
+  touch(room);
+}
+
+function countVotes(room) {
+  const s = room.secret;
+  const { counts, top } = tally(s.votes, candidates(room));
+  s.rows = room.players.filter((q) => q.pid in counts).map((q) => ({ player: { name: q.name, color: q.color }, count: counts[q.pid] }));
+  if (top.length > 1) {
+    if (s.tied) return finish(room, 'impostor', 'tie');
+    s.tied = top; // one revote between the tied players
+    s.votes = {};
+    return;
+  }
+  if (top[0] === s.impostor) return (s.stage = 'guess');
+  finish(room, 'impostor', 'wrong', { outName: room.players.find((q) => q.pid === top[0])?.name });
+}
+
+/** The caught impostor's one guess. The host may skip it (for example if the impostor lost connection). */
+export function makeGuess(room, p, d) {
+  if (room.phase !== 'play' || room.secret.stage !== 'guess') fail('There is nothing to guess now.');
+  if (d.skip === true) {
+    if (room.host !== p.pid) fail('Only the host can skip the guess.');
+    return finish(room, 'group', 'skipped');
+  }
+  if (room.secret.impostor !== p.pid) fail('Only the impostor can guess.');
+  const text = sanitizeText(d.text, GUESS_MAX);
+  if (!text) fail('Type your guess.');
+  const right = isGuessCorrect(text, room.secret.groupWord);
+  finish(room, right ? 'impostor' : 'group', right ? 'guess-right' : 'guess-wrong', { guess: text });
+}
+
+function finish(room, winner, reason, extra = {}) {
+  const s = room.secret;
+  s.stage = 'done';
+  s.result = {
+    winner, reason, ...extra,
+    impostorName: s.impostorName, impostorColor: s.impostorColor,
+    groupWord: s.groupWord, impostorWord: s.impostorWord, category: s.category, rows: s.rows,
+  };
+  touch(room);
 }
 
 export function backToLobby(room, p) {
@@ -164,6 +256,16 @@ export function viewFor(room, p) {
     v.role = s.impostor === p.pid ? 'impostor' : 'group'; // your own role only
     v.category = room.opts.hideCategory ? '' : s.category; // same hint for everyone
     v.starter = s.starterName;
+    v.round = room.round;
+    v.stage = s.stage;
+    if (s.stage === 'clues') v.voteIn = Math.max(0, s.voteAt - Date.now()); // time left, so phone clocks do not matter
+    if (s.stage === 'vote') {
+      v.options = room.players.filter((q) => q.pid !== p.pid && candidates(room).includes(q.pid)).map((q) => ({ id: q.pid, name: q.name, color: q.color }));
+      v.revote = !!s.tied;
+      v.myVote = s.votes[p.pid] || null;
+      v.voted = Object.keys(s.votes).length; // how many, never who for
+    }
+    v.result = s.result; // null until the round is over
   }
   return v;
 }
@@ -177,5 +279,6 @@ export function isExpired(room, now = Date.now()) {
 export function nextExpiry(room) {
   const t = [room.created + ROOM_TTL + 1, room.touched + IDLE_TTL + 1];
   if (room.emptySince != null) t.push(room.emptySince + EMPTY_TTL + 1);
+  if (room.phase === 'play' && room.secret.stage === 'clues') t.push(room.secret.voteAt); // the same alarm opens the vote
   return Math.min(...t);
 }

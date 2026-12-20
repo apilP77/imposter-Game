@@ -147,6 +147,7 @@ p { margin: 0; }
 }
 .input::placeholder { color: var(--muted); }
 .code-input { text-align: center; font: 800 1.6rem var(--display); letter-spacing: 0.3em; text-transform: uppercase; }
+.timer { font: 800 1.3rem var(--display); font-variant-numeric: tabular-nums; }
 .name-row { display: flex; align-items: center; gap: 10px; }
 .name-row .input { min-width: 0; }
 .grip { flex: none; width: 32px; height: 48px; padding: 4px; border: 0; background: none; color: var(--muted); cursor: grab; touch-action: none; }

@@ -1,7 +1,7 @@
 // Online mode client. It only ever receives its own card from the server.
 // After the cards are dealt there is nothing else to do in the app: the group plays out loud in their voice call.
-import { h, setMain, toast, icons } from './ui.js';
-import { roleTip, cardWord, cardLabel, setRoleBadge, btn, wordOptions, title, notice, playerRow } from './screens.js';
+import { h, setMain, onLeave, toast, icons } from './ui.js';
+import { roleTip, cardWord, cardLabel, choiceChips, voteScreen, guessScreen, resultScreen, setRoleBadge, btn, wordOptions, title, notice, playerRow } from './screens.js';
 import { sfx } from './sound.js';
 import { joke } from './jokes.js';
 import { CATEGORIES } from './words.js';
@@ -28,15 +28,18 @@ let cardShown = true;
 let lastCard = '';
 let jokeText = '';
 let jokeFor = '';
-const draft = { name: '', code: '' };
-const opts = { cats: new Set(CATEGORIES.map((c) => c.id)), noWord: false, hideCategory: false, custom: [] };
+let picked = null; // my choice on the vote screen, before it is locked in
+let ballot = ''; // which round and vote `picked` belongs to
+let shown = ''; // which screen is up, to keep the scroll position when it only updates
+const draft = { name: '', code: '', guess: '' };
+const opts = { cats: new Set(CATEGORIES.map((c) => c.id)), noWord: false, hideCategory: false, custom: [], minutes: 3 };
 
 export function prefillCode(code) {
   draft.code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
 }
 const inviteUrl = () => `${location.origin}${location.pathname}?room=${view.code}`;
 
-const PROTOCOL = 7; // must match server/room.js
+const PROTOCOL = 8; // must match server/room.js
 const STALE = 'The game server has a different version. Refresh this page to update.';
 
 export const inProgress = () => active && !!view;
@@ -173,7 +176,15 @@ function render() {
   if (!active) return;
   try {
     if (!view) return setMain(...entryScreen());
-    view.phase === 'play' ? cardScreen() : lobbyScreen();
+    const screen = view.phase === 'play' ? `${view.stage}-${view.round}-${!!view.revote}` : 'lobby';
+    const y = screen === shown ? window.scrollY : 0;
+    shown = screen;
+    if (view.phase !== 'play') lobbyScreen();
+    else if (view.stage === 'vote') voteStage();
+    else if (view.stage === 'guess') guessStage();
+    else if (view.stage === 'done') doneStage();
+    else cardScreen();
+    window.scrollTo(0, y);
   } catch (e) {
     console.error(e);
     setStatus('Something went wrong showing this screen. Refresh the page. If it keeps happening, try again in a moment.');
@@ -212,11 +223,13 @@ function lobbyScreen() {
     h('p', { class: 'hint center' }, `${here} of ${MIN_PLAYERS}+ players joined`),
     v.isHost
       ? [
+          h('h3', null, 'Talking time before the vote'),
+          choiceChips([[2, '2 minutes'], [3, '3 minutes'], [5, '5 minutes']], opts.minutes, (m) => (opts.minutes = m)),
           wordOptions(opts),
           btn(here < MIN_PLAYERS ? `Need ${MIN_PLAYERS - here} more player${MIN_PLAYERS - here === 1 ? '' : 's'}` : 'Deal the cards', {
             kind: 'primary',
             disabled: here < MIN_PLAYERS,
-            onclick: () => send('start', { cats: [...opts.cats], noWord: opts.noWord, hideCategory: opts.hideCategory, custom: opts.custom }),
+            onclick: () => send('start', { cats: [...opts.cats], noWord: opts.noWord, minutes: opts.minutes, hideCategory: opts.hideCategory, custom: opts.custom }),
           }),
         ]
       : notice('Waiting for the host to deal the cards.'),
@@ -279,15 +292,87 @@ function cardScreen() {
     flip.classList.toggle('turn', cardShown); // animate only on a tap, not when the screen redraws
     cardShown ? sfx.flipUp() : sfx.flipDown();
   });
+  const clock = h('p', { class: 'timer center', role: 'timer' });
+  const endsAt = Date.now() + (v.voteIn || 0);
+  const tick = () => {
+    const s = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+    clock.textContent = s ? `Vote opens in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : 'Opening the vote...';
+  };
+  tick();
+  const timer = setInterval(tick, 500);
+  onLeave(() => clearInterval(timer));
   setMain(
-    ...title('Your card', 'Only you can see this. Now play out loud in your call: take turns giving one-word clues, then vote.'),
+    ...title('Your card', 'Only you can see this. Play out loud in your call: take turns giving one-word clues. You vote here when the timer ends.'),
+    clock,
     card,
     v.starter ? h('p', { class: 'hint center' }, `${v.starter} starts.`) : null,
     h('div', { class: 'jokecard' }, h('span', { class: 'wlabel' }, 'While you play'), h('p', null, jokeText)),
     v.isHost
-      ? [btn('New round', { kind: 'primary', onclick: () => send('again') }), btn('Back to lobby', { onclick: () => send('lobby') })]
+      ? [btn('Vote now', { kind: 'primary', onclick: () => send('callvote') }), ...hostButtons()]
       : null,
     btn('Leave room', { onclick: leaveRoom })
+  );
+}
+
+/* ---------- vote, last guess, result ---------- */
+const hostButtons = () => [btn('Restart with new words', { onclick: () => send('again') }), btn('Back to lobby', { onclick: () => send('lobby') })];
+
+function voteStage() {
+  const v = view;
+  const key = `${v.round}-${v.revote}`;
+  if (key !== ballot) {
+    ballot = key;
+    picked = null;
+  }
+  const count = h('p', { class: 'hint center' }, `${v.voted} of ${v.players.length} have voted.`);
+  setMain(
+    ...(v.myVote
+      ? [...title('Vote locked in', 'Waiting for the others.'), count]
+      : [
+          ...voteScreen({
+            heading: v.revote ? 'It is a tie. Vote again' : 'Who is the impostor?',
+            sub: v.revote ? 'Pick between the tied players. Another tie and the impostor wins.' : 'Nobody sees your choice.',
+            options: v.options,
+            selected: picked,
+            onSelect: (id) => (picked = id),
+            onVote: (id) => send('vote', { id }),
+          }),
+          count,
+        ]),
+    v.isHost ? [btn('Count the votes now', { onclick: () => send('count') }), ...hostButtons()] : null,
+    btn('Leave room', { onclick: leaveRoom })
+  );
+}
+
+function guessStage() {
+  const v = view;
+  setMain(
+    ...(v.role === 'impostor'
+      ? guessScreen({
+          heading: 'Caught! One last guess',
+          sub: 'Guess the secret word to steal the win.',
+          draft: draft.guess,
+          onDraft: (t) => (draft.guess = t),
+          onSubmit: (text) => send('guess', { text }),
+        })
+      : [...title('The impostor was caught'), notice('Waiting for their one guess at the secret word.')]),
+    v.isHost ? [btn('Skip the guess', { onclick: () => send('guess', { skip: true }) }), ...hostButtons()] : null,
+    btn('Leave room', { onclick: leaveRoom })
+  );
+}
+
+function doneStage() {
+  draft.guess = '';
+  setMain(
+    ...resultScreen({
+      ...view.result,
+      action: [
+        view.isHost
+          ? [btn('Play again', { kind: 'primary', onclick: () => send('again') }), btn('Back to lobby', { onclick: () => send('lobby') })]
+          : notice('Waiting for the host to start the next round.'),
+        btn('Leave room', { onclick: leaveRoom }),
+      ],
+    })
   );
 }
 

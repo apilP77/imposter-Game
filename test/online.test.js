@@ -238,3 +238,87 @@ test('the impostor gets the hint, the group gets the word, and nothing else is s
   assert.equal(viewFor(room, other).word, 'Pizza');
   assert.ok(!JSON.stringify(viewFor(room, imp)).includes('Pizza'));
 });
+
+/** A started 3-player room, with helpers to find the impostor. */
+function started() {
+  const t = lobby3();
+  assert.ok(t.a.send('start', { cats: ['custom'], custom: [['Pizza', 'Oven']], minutes: 2 }).ok);
+  const all = [t.a, t.b, t.c];
+  const imp = all.find((x) => x.state().role === 'impostor');
+  const others = all.filter((x) => x !== imp);
+  const vote = (who, target) => who.send('vote', { id: target.state().you });
+  return { ...t, all, imp, others, vote };
+}
+
+test('the vote opens by itself when the talking time ends', () => {
+  const { h, a, b } = started();
+  assert.equal(h.t.alarm, h.core.room.secret.voteAt);
+  assert.equal(b.send('vote', { id: a.state().you }).ok, false); // still talking
+  h.t.now += 2 * 60_000 + 50;
+  h.core.alarm();
+  assert.equal(a.state().stage, 'vote');
+  assert.equal(h.t.saved.secret.stage, 'vote');
+});
+
+test('only the host can open the vote early, and nobody can vote for themselves', () => {
+  const { a, b } = started();
+  assert.equal(b.send('callvote').ok, false);
+  assert.ok(a.send('callvote').ok);
+  assert.equal(b.send('vote', { id: b.state().you }).ok, false);
+  assert.ok(b.send('vote', { id: a.state().you }).ok);
+  assert.equal(b.send('vote', { id: a.state().you }).ok, false); // once only
+});
+
+test('a caught impostor guesses, then the host can play again', () => {
+  for (const [text, winner] of [['pizza', 'impostor'], ['burger', 'group']]) {
+    const { a, all, imp, others, vote } = started();
+    a.send('callvote');
+    vote(imp, others[0]);
+    others.forEach((x) => vote(x, imp));
+    assert.ok(all.every((x) => x.state().stage === 'guess' && x.state().result === null));
+    assert.equal(others[0].send('guess', { text }).ok, false);
+    assert.ok(imp.send('guess', { text }).ok);
+    assert.equal(others[1].state().result.winner, winner);
+    assert.ok(a.send('again').ok);
+    assert.ok(all.every((x) => x.state().stage === 'clues' && x.state().result === null));
+  }
+});
+
+test('voting out the wrong player: the impostor wins', () => {
+  const { a, imp, others, vote } = started();
+  a.send('callvote');
+  vote(others[0], others[1]);
+  vote(imp, others[1]);
+  vote(others[1], others[0]);
+  assert.equal(a.state().result.winner, 'impostor');
+  assert.equal(a.state().result.reason, 'wrong');
+});
+
+test('a tie gets one revote; a second tie goes to the impostor', () => {
+  const { a, b, c } = started();
+  a.send('callvote');
+  const round = () => [[a, b], [b, c], [c, a]].forEach(([x, y]) => x.send('vote', { id: y.state().you }));
+  round();
+  assert.equal(a.state().stage, 'vote');
+  assert.equal(a.state().revote, true);
+  round();
+  assert.equal(a.state().result.reason, 'tie');
+  assert.equal(a.state().result.winner, 'impostor');
+});
+
+test('the host can count without a player who is away, and can restart mid-vote', () => {
+  const { h, a, b, c, rc } = started();
+  a.send('callvote');
+  assert.equal(a.send('count').ok, false); // nobody has voted
+  c.drop();
+  a.send('vote', { id: b.state().you });
+  assert.equal(a.state().stage, 'vote'); // waits, a phone may only be locked
+  assert.equal(b.send('count').ok, false);
+  assert.ok(a.send('count').ok);
+  assert.notEqual(a.state().stage, 'vote');
+  assert.ok(h.conn('c2').send('resume', { code: 'ABCD', token: rc.token }).ok);
+  assert.ok(a.send('again').ok);
+  a.send('callvote');
+  assert.ok(a.send('again').ok); // restart in the middle of a vote
+  assert.equal(a.state().stage, 'clues');
+});
