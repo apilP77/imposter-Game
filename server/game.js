@@ -1,7 +1,7 @@
 // Authoritative room rules for online mode (pure functions over one room object: no sockets, no storage).
 // The Durable Object / RoomCore keeps the room object; there is no global room registry. The server picks the impostor and the words and
 // tells each player ONLY their own card. After the cards are dealt, the group plays out loud in their call.
-import { randInt, ROOM_ALPHABET as ALPHABET, setupRound, sanitizeText, cleanPairs, MIN_PLAYERS, MAX_PLAYERS, NAME_MAX } from '../public/js/core.js';
+import { randInt, ROOM_ALPHABET as ALPHABET, setupRound, sanitizeText, cleanPairs, isGuessCorrect, GUESS_MAX, MIN_PLAYERS, MAX_PLAYERS, NAME_MAX } from '../public/js/core.js';
 import { CATEGORIES, CUSTOM_ID } from '../public/js/words.js';
 
 export const ROOM_TTL = 3 * 60 * 60 * 1000; // hard expiry: 3 hours
@@ -51,7 +51,7 @@ export function createRoom(rawName, rawCode) {
   if (code.length !== 4) fail('Could not make a room code. Try again.');
   const room = {
     code, created: Date.now(), touched: Date.now(), emptySince: null, phase: 'lobby', players: [], host: null,
-    lastKey: null, opts: null, secret: null,
+    used: [], opts: null, secret: null,
   };
   const p = addPlayer(room, name);
   room.host = p.pid;
@@ -100,10 +100,15 @@ const wordFor = (room, p) => (room.secret.impostor === p.pid ? room.secret.impos
 function deal(room) {
   room.players = room.players.filter((q) => q.connected); // drop anyone who is not here
   if (room.players.length < MIN_PLAYERS) fail(`You need at least ${MIN_PLAYERS} players.`);
-  const r = setupRound({ count: room.players.length, lastKey: room.lastKey, ...room.opts });
-  room.lastKey = r.pairKey;
+  const r = setupRound({ count: room.players.length, used: room.used || [], ...room.opts });
+  room.used = r.used;
   room.secret = {
     impostor: room.players[r.impostor].pid,
+    impostorName: room.players[r.impostor].name, // kept in case they leave before the result
+    impostorColor: room.players[r.impostor].color,
+    starterName: room.players[r.order[0]].name,
+    stage: 'clues', // 'clues' -> 'guess' (impostor caught) -> 'done'
+    result: null,
     groupWord: r.groupWord,
     impostorWord: r.impostorWord,
     category: r.category,
@@ -123,8 +128,8 @@ export function startGame(room, p, d) {
   room.opts = {
     categoryIds: ids,
     custom,
-    difficulty: ['all', 'easy', 'hard'].includes(d.difficulty) ? d.difficulty : 'all',
     noWord: d.noWord === true,
+    hideCategory: d.hideCategory === true,
   };
   deal(room);
 }
@@ -133,6 +138,42 @@ export function newRound(room, p) {
   if (room.host !== p.pid) fail('Only the host can deal a new round.');
   if (room.phase !== 'play') fail('Start the game first.');
   deal(room);
+}
+
+function finish(room, winner, reason, extra = {}) {
+  const s = room.secret;
+  s.stage = 'done';
+  s.result = {
+    winner, reason, ...extra,
+    impostorName: s.impostorName, impostorColor: s.impostorColor,
+    groupWord: s.groupWord, impostorWord: s.impostorWord, category: s.category,
+  };
+  touch(room);
+}
+
+/** The group votes out loud; the host enters who was voted out. */
+export function accuse(room, p, d) {
+  if (room.host !== p.pid) fail('Only the host can enter the vote.');
+  if (room.phase !== 'play' || room.secret.stage !== 'clues') fail('There is no vote to enter now.');
+  const out = room.players.find((q) => q.pid === d.id);
+  if (!out) fail('Pick a player.');
+  if (out.pid !== room.secret.impostor) return finish(room, 'impostor', 'wrong', { outName: out.name });
+  room.secret.stage = 'guess';
+  touch(room);
+}
+
+/** The caught impostor's one guess. The host may skip it (for example if the impostor lost connection). */
+export function guess(room, p, d) {
+  if (room.phase !== 'play' || room.secret.stage !== 'guess') fail('There is nothing to guess now.');
+  if (d.skip === true) {
+    if (room.host !== p.pid) fail('Only the host can skip the guess.');
+    return finish(room, 'group', 'skipped');
+  }
+  if (room.secret.impostor !== p.pid) fail('Only the impostor can guess.');
+  const text = sanitizeText(d.text, GUESS_MAX);
+  if (!text) fail('Type your guess.');
+  const right = isGuessCorrect(text, room.secret.groupWord);
+  finish(room, right ? 'impostor' : 'group', right ? 'guess-right' : 'guess-wrong', { guess: text });
 }
 
 export function backToLobby(room, p) {
@@ -159,8 +200,12 @@ export function viewFor(room, p) {
   };
   if (room.phase === 'play') {
     v.word = wordFor(room, p);
-    v.role = room.secret.impostor === p.pid ? 'impostor' : 'group'; // your own role only
-    v.category = room.secret.category; // same hint for everyone
+    const s = room.secret;
+    v.role = s.impostor === p.pid ? 'impostor' : 'group'; // your own role only
+    v.category = room.opts.hideCategory ? '' : s.category; // same hint for everyone
+    v.starter = s.starterName;
+    v.stage = s.stage;
+    v.result = s.result; // null until the round is over
   }
   return v;
 }

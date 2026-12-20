@@ -16,15 +16,14 @@ export const title = (text, sub) => [
 export const notice = (text, kind = '') => h('p', { class: ('notice ' + kind).trim(), role: 'status' }, text);
 
 export const ROLE = {
-  impostor: { label: 'You are the Impostor', tip: 'The group has a different word. Listen closely, blend in, and do not get caught.' },
-  group: { label: 'You are in the Group', tip: 'Give one-word clues about your word, never the word itself, and watch for the player whose clues feel off.' },
+  impostor: { label: 'You are the Impostor', tip: 'You do not know the secret word. Use your hint and blend in. If caught, guess the word to win.' },
+  group: { label: 'You are in the Group', tip: 'Give one-word clues about your word, never the word itself. Do not make it too easy to guess.' },
 };
-/** Mr. White mode: the impostor has no word at all, so the tip is different. */
+/** Mr. White mode: the impostor has no hint at all, so the tip is different. */
 export const roleTip = (role, word) =>
-  role === 'impostor' && !word
-    ? 'You have no word. Use the category and the other clues to work it out, and blend in.'
-    : ROLE[role].tip;
-export const cardWord = (word) => word || 'No word';
+  role === 'impostor' && !word ? 'You have no hint. Use the category and the other clues, and blend in.' : ROLE[role].tip;
+export const cardWord = (word) => word || 'No hint';
+export const cardLabel = (role) => (role === 'impostor' ? 'Your hint is' : 'Your word is');
 
 /** Fill (or clear, with role = null) the role badge on a card. The role is only in the page while it is showing. */
 export function setRoleBadge(el, role) {
@@ -168,11 +167,11 @@ export function resultScreen({ winner, reason, outName, impostorName, impostorCo
     h(
       'div',
       { class: 'wordcards' },
-      h('div', { class: 'wcard good' }, h('span', { class: 'wlabel' }, 'Group word'), h('span', { class: 'wword' }, groupWord)),
-      h('div', { class: 'wcard bad' }, h('span', { class: 'wlabel' }, 'Impostor word'), h('span', { class: 'wword' }, impostorWord))
+      h('div', { class: 'wcard good' }, h('span', { class: 'wlabel' }, 'Secret word'), h('span', { class: 'wword' }, groupWord)),
+      impostorWord ? h('div', { class: 'wcard bad' }, h('span', { class: 'wlabel' }, 'Impostor hint'), h('span', { class: 'wword' }, impostorWord)) : null
     ),
     category ? h('p', { class: 'hint center' }, `Category: ${category}`) : null,
-    h('h2', null, 'Final votes'),
+    rows.length ? h('h2', null, 'Final votes') : null,
     h(
       'ul',
       { class: 'list' },
@@ -212,19 +211,18 @@ function menu(id, o, label, summary, ...content) {
 
 /**
  * Everything the host chooses before dealing, in three collapsible menus so the Start button stays close:
- * Categories, Game options (difficulty and what the impostor gets) and Your own words.
+ * Categories, Game options (what the impostor gets, and the category hint) and Your own words.
  * Mutates the shared options object `o`:
- * { cats:Set, difficulty:'all'|'easy'|'hard', noWord:boolean, custom:[[a,b]], open:{} }
+ * { cats:Set, noWord:boolean, hideCategory:boolean, custom:[[word,hint]], open:{} }
  */
 export function wordOptions(o) {
   o.open ||= {};
   const root = h('div', { class: 'stack' });
-  const DIFF = { all: 'Mixed', easy: 'Easy', hard: 'Hard' };
   const draw = () => {
     const catChips = CATEGORIES.map((c) => ({ id: c.id, name: c.name }));
     if (o.custom.length) catChips.unshift({ id: CUSTOM_ID, name: `Your words (${o.custom.length})` });
     const catSummary = () => (o.cats.size === catChips.length ? `All ${catChips.length}` : `${o.cats.size} of ${catChips.length}`);
-    const optSummary = () => `${DIFF[o.difficulty]}${o.noWord ? ', Mr. White' : ''}`;
+    const optSummary = () => [o.noWord && 'No hint', o.hideCategory && 'No category'].filter(Boolean).join(', ') || 'Standard';
     const chips = catChips.map((c) => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(o.cats.has(c.id)) }, c.name));
     const sync = () => {
       chips.forEach((b, i) => b.setAttribute('aria-pressed', String(o.cats.has(catChips[i].id))));
@@ -241,14 +239,14 @@ export function wordOptions(o) {
       sync();
     };
 
-    const a = h('input', { class: 'input', type: 'text', maxlength: String(WORD_MAX), placeholder: 'Word 1', 'aria-label': 'Custom word 1', autocomplete: 'off' });
-    const b = h('input', { class: 'input', type: 'text', maxlength: String(WORD_MAX), placeholder: 'Word 2 (similar)', 'aria-label': 'Custom word 2', autocomplete: 'off' });
-    const add = btn('Add this pair', {
+    const a = h('input', { class: 'input', type: 'text', maxlength: String(WORD_MAX), placeholder: 'Secret word', 'aria-label': 'Your secret word', autocomplete: 'off' });
+    const b = h('input', { class: 'input', type: 'text', maxlength: String(WORD_MAX), placeholder: 'Hint for the impostor', 'aria-label': 'Hint for the impostor', autocomplete: 'off' });
+    const add = btn('Add this word', {
       onclick: () => {
         const x = sanitizeText(a.value, WORD_MAX);
         const y = sanitizeText(b.value, WORD_MAX);
-        if (!x || !y || x.toLowerCase() === y.toLowerCase()) return toast('Type two different words.');
-        if (o.custom.length >= MAX_CUSTOM) return toast(`You can add up to ${MAX_CUSTOM} pairs.`);
+        if (!x || !y || x.toLowerCase() === y.toLowerCase()) return toast('Type a word and a different hint.');
+        if (o.custom.length >= MAX_CUSTOM) return toast(`You can add up to ${MAX_CUSTOM} words.`);
         o.custom.push([x, y]);
         o.cats.add(CUSTOM_ID);
         draw();
@@ -266,12 +264,12 @@ export function wordOptions(o) {
       h('div', { class: 'cat-actions' }, h('button', { class: 'linkbtn', type: 'button', onclick: setAll(true) }, 'Select all'), h('button', { class: 'linkbtn', type: 'button', onclick: setAll(false) }, 'Clear')),
       h('div', { class: 'chips' }, chips));
     const optMenu = menu('opts', o, 'Game options', optSummary(),
-      h('h3', null, 'Word difficulty'),
-      choiceChips([['all', 'Mixed'], ['easy', 'Easy'], ['hard', 'Hard: very similar']], o.difficulty, (v) => ((o.difficulty = v), optMenu.setValue(optSummary()))),
       h('h3', null, 'The impostor gets'),
-      choiceChips([[false, 'A different word'], [true, 'No word (Mr. White)']], o.noWord, (v) => ((o.noWord = v), optMenu.setValue(optSummary()))));
-    const wordMenu = menu('words', o, 'Your own words', o.custom.length ? `${o.custom.length} pair${o.custom.length === 1 ? '' : 's'}` : 'None yet',
-      h('p', { class: 'hint' }, 'Add a pair of similar words, like Samosa and Pakora. They are mixed into the game.'),
+      choiceChips([[false, 'A hint'], [true, 'Nothing (Mr. White)']], o.noWord, (v) => ((o.noWord = v), optMenu.setValue(optSummary()))),
+      h('h3', null, 'Category on the card'),
+      choiceChips([[false, 'Shown'], [true, 'Hidden']], o.hideCategory, (v) => ((o.hideCategory = v), optMenu.setValue(optSummary()))));
+    const wordMenu = menu('words', o, 'Your own words', o.custom.length ? `${o.custom.length} word${o.custom.length === 1 ? '' : 's'}` : 'None yet',
+      h('p', { class: 'hint' }, 'Add a secret word and a hint, like Samosa and Triangle. They are mixed into the game.'),
       a, b, add,
       mine.length ? h('ul', { class: 'list' }, mine) : null);
     root.replaceChildren(catMenu, optMenu, wordMenu);

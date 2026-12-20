@@ -76,28 +76,48 @@ function home(force = false) {
       'div',
       { class: 'hero' },
       h('div', { class: 'hero-art' }, h('span', { class: 'spark s1', html: icons.spark }), h('span', { class: 'spark s2', html: icons.spark }), h('span', { class: 'spark s3', html: icons.spark }), h('div', { class: 'hero-illustration', html: heroArt })),
-      h('h1', { tabindex: '-1' }, 'Who has the different word?'),
-      h('p', { class: 'lead' }, 'Everyone gets the same secret word, except one player. Give one-word clues, then find the impostor.'),
-      h('p', { class: 'quip' }, homeQuip()),
-      h('div', { class: 'pills' }, h('span', null, '3 to 12 players'), h('span', null, 'About 10 minutes'), h('span', null, 'Free, no sign-up'))
+      h('h1', { tabindex: '-1' }, 'Game night starts here'),
+      h('p', { class: 'lead' }, 'Party games to play with friends, on one phone or many.'),
+      h('div', { class: 'pills' }, h('span', null, 'Better with friends'), h('span', null, 'Free, no sign-up'))
     ),
-    h('h2', { class: 'section' }, 'Choose how to play'),
+    h('h2', { class: 'section' }, 'Pick a game'),
     h(
       'div',
       { class: 'stack' },
-      choice(icons.headset, 'Online', 'Everyone on their own phone, talking in a call.', openOnline),
-      choice(icons.phone, 'Offline', 'One shared phone, passed around the room.', () => {
-        mode = 'offline';
-        keepAwake();
-        offline.startOffline();
-      }),
+      choice(icons.mask, 'Impostor', 'One player has a different word. Find them. Online or offline.', impostorMenu),
       choice(icons.wheel, 'Spin the Wheel', 'Add names, spin, and whoever it lands on picks Truth or Dare.', () => {
         mode = 'spin';
         keepAwake();
         startSpin();
       })
+    )
+  );
+}
+
+/** The Impostor game's own front page: choose one shared phone or everyone's own. */
+function impostorMenu() {
+  setMain(
+    h(
+      'div',
+      { class: 'hero' },
+      h('h1', { tabindex: '-1' }, 'Impostor'),
+      h('p', { class: 'lead' }, 'Everyone gets the same secret word, except one player. Give one-word clues, then find the impostor.'),
+      h('p', { class: 'quip' }, homeQuip()),
+      h('div', { class: 'pills' }, h('span', null, '3 to 12 players'), h('span', null, 'About 10 minutes'))
     ),
-    h('button', { class: 'btn', type: 'button', onclick: () => (how.showModal(), (how.scrollTop = 0)) }, 'How to play')
+    h('h2', { class: 'section' }, 'Choose how to play'),
+    h(
+      'div',
+      { class: 'stack' },
+      choice(icons.phone, 'Offline', 'One shared phone, passed around the room.', () => {
+        mode = 'offline';
+        keepAwake();
+        offline.startOffline();
+      }),
+      choice(icons.headset, 'Online', 'Everyone on their own phone, talking in a call.', openOnline)
+    ),
+    h('button', { class: 'btn', type: 'button', onclick: () => (how.showModal(), (how.scrollTop = 0)) }, 'How to play'),
+    h('button', { class: 'btn', type: 'button', onclick: () => home(true) }, 'All games')
   );
 }
 

@@ -5,6 +5,7 @@ const svg = (inner) =>
   `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${inner}</svg>`;
 
 export const icons = {
+  grip: svg('<path d="M18 12h.01M30 12h.01M18 24h.01M30 24h.01M18 36h.01M30 36h.01" stroke-width="6"/>'),
   logo: svg('<g transform="rotate(-6 24 24)"><rect x="9" y="3" width="30" height="42" rx="7"/><path d="M17.500 14.500a6.500 6.500 0 1 1 9.800 5.600c-2 1.200-3.300 2.300-3.300 4.400"/><circle cx="17.500" cy="35.500" r="4.600"/><circle cx="30.500" cy="35.500" r="4.600"/><circle cx="19.300" cy="36" r="1.700" fill="currentColor" stroke="none"/><circle cx="32.300" cy="36" r="1.700" fill="currentColor" stroke="none"/></g>'),
   headset: svg('<path d="M8 29v-5a16 16 0 0 1 32 0v5"/><rect x="6" y="27" width="9" height="13" rx="3.5"/><rect x="33" y="27" width="9" height="13" rx="3.5"/><path d="M37.5 40c0 4-4 5-9 5H25"/>'),
   spark: svg('<path d="M24 4c1.5 11 5 17 16 20-11 3-14.500 9-16 20-1.500-11-5-17-16-20 11-3 14.500-9 16-20z"/>'),

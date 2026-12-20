@@ -20,7 +20,7 @@ for (let i = 0; i < Math.min(Number(count) || 2, NAMES.length); i++) {
     if (m.t !== 'state') return;
     const v = m.d;
     if (v.phase !== 'play') return (last = '');
-    const card = `${v.role} | ${v.category} | ${v.word || '(no word)'}`;
+    const card = `${v.role || 'role hidden'} | ${v.category || 'category hidden'} | ${v.word || '(no word)'}`;
     if (card !== last) console.log(`${name} card: ${card}`);
     last = card;
   };

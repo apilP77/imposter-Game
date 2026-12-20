@@ -1,7 +1,7 @@
 {
-  "name": "Impostor",
-  "short_name": "Impostor",
-  "description": "A party game: everyone has the same word except one. Find the impostor.",
+  "name": "Party Circle",
+  "short_name": "Party Circle",
+  "description": "Party games to play with friends: Impostor and Spin the Wheel.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

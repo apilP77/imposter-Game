@@ -4,18 +4,20 @@ import { setupRound, randInt, shuffle, isGuessCorrect, sanitizeText, tally, clea
 import { CATEGORIES } from '../public/js/words.js';
 
 const ALL = CATEGORIES.map((c) => c.id);
+const findPair = (key) => {
+  const [id, words] = key.split(':');
+  return CATEGORIES.find((c) => c.id === id).pairs.find((p) => `${p[0]}/${p[1]}` === words);
+};
 
-test('content: 5+ categories, 15+ unique pairs each', () => {
-  assert.ok(CATEGORIES.length >= 5);
+test('content: 15+ words per category, each with its own hint, no word twice in a category', () => {
   for (const c of CATEGORIES) {
     assert.ok(c.pairs.length >= 15, c.id);
-    assert.equal(new Set(c.pairs.map((p) => p.join('|'))).size, c.pairs.length);
-    c.pairs.forEach((p) => assert.equal(p.length, 3));
-    assert.ok(c.pairs.some((p) => p[2] === 1) && c.pairs.some((p) => p[2] === 2), c.id + ' needs easy and hard pairs');
+    assert.equal(new Set(c.pairs.map((p) => p[0].toLowerCase())).size, c.pairs.length, c.id);
+    for (const p of c.pairs) assert.ok(p.length === 2 && p[0] && p[1] && p[0].toLowerCase() !== p[1].toLowerCase(), c.id + ' ' + p);
   }
 });
 
-test('impostor seat and speaking position are uniform (5 players)', () => {
+test('impostor seat is uniform, never speaks first, and is otherwise in any position (5 players)', () => {
   const N = 20000, n = 5;
   const seat = Array(n).fill(0), pos = Array(n).fill(0);
   for (let i = 0; i < N; i++) {
@@ -23,33 +25,50 @@ test('impostor seat and speaking position are uniform (5 players)', () => {
     seat[r.impostor]++;
     pos[r.order.indexOf(r.impostor)]++;
   }
-  for (const arr of [seat, pos]) {
-    const chi = arr.reduce((s, o) => s + (o - N / n) ** 2 / (N / n), 0);
-    assert.ok(chi < 18.5, `chi-square ${chi} too high for ${arr}`); // df=4, p~0.001
+  assert.equal(pos[0], 0);
+  for (const arr of [seat, pos.slice(1)]) {
+    const chi = arr.reduce((s, o) => s + (o - N / arr.length) ** 2 / (N / arr.length), 0);
+    assert.ok(chi < 18.5, `chi-square ${chi} too high for ${arr}`); // p~0.001 or stricter
   }
 });
 
 test('rotation order keeps seating order and varies the start', () => {
   const starts = new Set();
   for (let i = 0; i < 200; i++) {
-    const { order } = setupRound({ count: 6, categoryIds: ALL, rotate: true });
+    const { order, impostor } = setupRound({ count: 6, categoryIds: ALL, rotate: true });
     for (let k = 1; k < 6; k++) assert.equal(order[k], (order[0] + k) % 6);
     starts.add(order[0]);
+    assert.notEqual(order[0], impostor);
   }
   assert.equal(starts.size, 6);
 });
 
-test('never the same pair twice in a row; word sides flip about half the time', () => {
-  let last = null, flips = 0;
+test('never the same word twice in a row; the group gets the word and the impostor the hint', () => {
+  let used = [], last = null;
   const N = 4000;
   for (let i = 0; i < N; i++) {
-    const r = setupRound({ count: 4, categoryIds: ['food'], lastKey: last });
+    const r = setupRound({ count: 4, categoryIds: ['food'], used });
+    used = r.used;
     assert.notEqual(r.pairKey, last);
     last = r.pairKey;
-    const pair = CATEGORIES[0].pairs[Number(r.pairKey.split(':')[1])];
-    if (r.groupWord === pair[0]) flips++;
+    const pair = findPair(r.pairKey);
+    assert.deepEqual([r.groupWord, r.impostorWord], pair);
   }
-  assert.ok(Math.abs(flips / N - 0.5) < 0.05);
+});
+
+test('no pair repeats until the whole pool has been played, even across restarts of the cycle', () => {
+  const size = CATEGORIES[0].pairs.length;
+  let used = [];
+  const keys = [];
+  for (let i = 0; i < size * 3; i++) {
+    const r = setupRound({ count: 4, categoryIds: ['food'], used });
+    used = r.used;
+    keys.push(r.pairKey);
+  }
+  assert.equal(new Set(keys.slice(0, size)).size, size);
+  const gap = Math.floor(size / 4);
+  keys.forEach((k, i) => assert.ok(!keys.slice(Math.max(0, i - gap), i).includes(k), 'repeated too soon: ' + k));
+  assert.ok(used.length <= size);
 });
 
 test('randInt is in range and shuffle keeps elements', () => {
@@ -67,21 +86,12 @@ test('guess matching and sanitising', () => {
   assert.equal(sanitizeText('a'.repeat(99), 14).length, 14);
 });
 
-test('difficulty, Mr. White mode and custom pairs', () => {
-  for (let i = 0; i < 300; i++) {
-    const hard = setupRound({ count: 4, categoryIds: ALL, difficulty: 'hard' });
-    const [cat, idx] = hard.pairKey.split(':');
-    assert.equal(CATEGORIES.find((c) => c.id === cat).pairs[idx][2], 2);
-    const easy = setupRound({ count: 4, categoryIds: ALL, difficulty: 'easy' });
-    const [c2, i2] = easy.pairKey.split(':');
-    assert.equal(CATEGORIES.find((c) => c.id === c2).pairs[i2][2], 1);
-    assert.equal(setupRound({ count: 4, categoryIds: ALL, noWord: true }).impostorWord, '');
-  }
-  const mine = [['Samosa', 'Pakora']];
-  const r = setupRound({ count: 3, categoryIds: ['custom'], custom: mine });
+test('Mr. White mode and custom words', () => {
+  assert.equal(setupRound({ count: 4, categoryIds: ALL, noWord: true }).impostorWord, '');
+  const r = setupRound({ count: 3, categoryIds: ['custom'], custom: [['Samosa', 'Triangle']] });
   assert.equal(r.category, 'Your words');
-  assert.deepEqual([r.groupWord, r.impostorWord].sort(), ['Pakora', 'Samosa']);
-  assert.deepEqual(cleanPairs([['a', 'A'], ['x<b>', 'y'], 'bad', ['', 'z']]), [['xb', 'y', 1]]);
+  assert.deepEqual([r.groupWord, r.impostorWord], ['Samosa', 'Triangle']);
+  assert.deepEqual(cleanPairs([['a', 'A'], ['x<b>', 'y'], 'bad', ['', 'z']]), [['xb', 'y']]);
 });
 
 test('tally finds ties', () => {

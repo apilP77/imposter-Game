@@ -40,45 +40,70 @@ export function shuffle(items) {
 
 /**
  * Set up one round. Each decision uses its own independent random draw:
- *  1. word pair (never the same as lastKey if another pair exists)
- *  2. which word of the pair is the group's
+ *  1. word pair (not used again until every eligible pair has been played; `used` is the history, oldest first)
+ *  2. the group gets the secret word, the impostor gets its hint (or nothing if noWord)
  *  3. who the impostor is
  *  4. speaking order (Fisher-Yates shuffle, or a rotation of the seating order if rotate=true)
+ *     The impostor never speaks first: with only a hint and no clues to copy, that would be unfair.
  */
-export function setupRound({ count, categoryIds, lastKey = null, rotate = false, difficulty = 'all', noWord = false, custom = [] }) {
-  const level = { easy: 1, hard: 2 }[difficulty] ?? 0;
-  const all = [];
+export function setupRound({ count, categoryIds, used = [], rotate = false, noWord = false, custom = [] }) {
   const pool = [];
   for (const cat of CATEGORIES) {
     if (!categoryIds.includes(cat.id)) continue;
-    cat.pairs.forEach((pair, i) => {
-      const entry = { key: `${cat.id}:${i}`, pair, category: cat.name };
-      all.push(entry);
-      if (!level || pair[2] === level) pool.push(entry);
+    cat.pairs.forEach((pair) => {
+      pool.push({ key: pairKey(cat.id, pair), pair, category: cat.name });
     });
   }
-  // The host's own pairs are always eligible, whatever the difficulty.
-  if (categoryIds.includes(CUSTOM_ID)) cleanPairs(custom).forEach((pair, i) => pool.push({ key: `custom:${i}`, pair, category: 'Your words' }));
-  if (!pool.length) pool.push(...all); // a difficulty with no pairs in the chosen categories falls back to every pair
+  if (categoryIds.includes(CUSTOM_ID)) cleanPairs(custom).forEach((pair) => pool.push({ key: pairKey('custom', pair), pair, category: 'Your words' }));
   if (!pool.length) throw new Error('Pick at least one category.');
-  const usable = pool.length > 1 ? pool.filter((p) => p.key !== lastKey) : pool;
-  const chosen = usable[randInt(usable.length)];
+  const { chosen, history } = drawPair(pool, used);
 
-  const flip = randInt(2);
-  const groupWord = chosen.pair[flip];
-  const impostorWord = noWord ? '' : chosen.pair[1 - flip]; // Mr. White mode: the impostor gets no word
+  const [groupWord, hint] = chosen.pair;
+  const impostorWord = noWord ? '' : hint; // Mr. White mode: the impostor gets nothing
 
   const impostor = randInt(count); // independent of the order below
 
   const seats = Array.from({ length: count }, (_, i) => i);
   let order;
   if (rotate) {
-    const start = randInt(count);
+    let start = randInt(count - 1);
+    if (start >= impostor) start++; // any seat but the impostor's
     order = seats.map((_, k) => (start + k) % count);
   } else {
     order = shuffle(seats);
+    if (order[0] === impostor) {
+      const j = 1 + randInt(count - 1);
+      [order[0], order[j]] = [order[j], order[0]];
+    }
   }
-  return { impostor, order, groupWord, impostorWord, pairKey: chosen.key, category: chosen.category };
+  return { impostor, order, groupWord, impostorWord, pairKey: chosen.key, category: chosen.category, used: history };
+}
+
+// Keys are made from the words, so editing the word lists never mixes up a saved history.
+const pairKey = (catId, pair) => `${catId}:${pair[0]}/${pair[1]}`;
+const keyWords = (key) => key.slice(key.indexOf(':') + 1).toLowerCase().split('/');
+const RECENT = 10; // also avoid single words seen in this many recent rounds
+const HISTORY_MAX = 3000;
+
+/** Pick an unused pair. When all are used, start over but keep the most recent quarter blocked. */
+function drawPair(pool, used) {
+  let history = used.slice();
+  const last = history[history.length - 1];
+  const seen = new Set(history);
+  let fresh = pool.filter((p) => !seen.has(p.key));
+  if (!fresh.length) {
+    const eligible = new Set(pool.map((p) => p.key));
+    const mine = history.filter((k) => eligible.has(k));
+    const keep = new Set(mine.slice(mine.length - Math.floor(pool.length / 4)));
+    history = history.filter((k) => !eligible.has(k) || keep.has(k));
+    fresh = pool.filter((p) => !keep.has(p.key) && (pool.length === 1 || p.key !== last));
+  }
+  const recent = new Set(history.slice(-RECENT).flatMap(keyWords));
+  const varied = fresh.filter((p) => !keyWords(p.key).some((w) => recent.has(w)));
+  const from = varied.length ? varied : fresh;
+  const chosen = from[randInt(from.length)];
+  history = [...history.filter((k) => k !== chosen.key), chosen.key].slice(-HISTORY_MAX);
+  return { chosen, history };
 }
 
 /** Clean a list of host-made pairs: max 20, trimmed, two different non-empty words each. */
@@ -89,7 +114,7 @@ export function cleanPairs(list) {
     if (!Array.isArray(item)) continue;
     const a = sanitizeText(item[0], WORD_MAX);
     const b = sanitizeText(item[1], WORD_MAX);
-    if (a && b && a.toLowerCase() !== b.toLowerCase()) out.push([a, b, 1]);
+    if (a && b && a.toLowerCase() !== b.toLowerCase()) out.push([a, b]);
   }
   return out;
 }

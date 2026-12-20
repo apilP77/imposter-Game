@@ -4,11 +4,11 @@
 // Wire protocol (one plain WebSocket per player), JSON text frames:
 //   client -> server  {"t":"join","d":{...},"i":7}     "i" is optional; when present the server answers
 //   server -> client  {"t":"ack","i":7,"d":{"ok":true,...}}
-//   server -> client  {"t":"state","d":{...}} | {"t":"hello","d":{"protocol":4}} | {"t":"closed"} | {"t":"replaced"}
+//   server -> client  {"t":"state","d":{...}} | {"t":"hello","d":{"protocol":6}} | {"t":"closed"} | {"t":"replaced"}
 // Event names and payloads are the same ones the old socket.io code used.
 import * as G from './game.js';
 
-export const PROTOCOL = 4; // bump when client and server must change together
+export const PROTOCOL = 6; // bump when client and server must change together
 export const MAX_MESSAGE = 4096;
 
 const LIMITS = {
@@ -17,6 +17,8 @@ const LIMITS = {
   resume: { max: 20, windowMs: 60_000, perIp: true },
   start: { max: 6, windowMs: 30_000 },
   again: { max: 6, windowMs: 20_000 },
+  accuse: { max: 6, windowMs: 20_000 },
+  guess: { max: 6, windowMs: 20_000 },
   lobby: { max: 6, windowMs: 20_000 },
   leave: { max: 5, windowMs: 10_000 },
 };
@@ -124,6 +126,18 @@ export class RoomCore {
   on_again(cid, c) {
     const { room, p } = this.current(c);
     G.newRound(room, p);
+    this.broadcast();
+  }
+
+  on_accuse(cid, c, d) {
+    const { room, p } = this.current(c);
+    G.accuse(room, p, d);
+    this.broadcast();
+  }
+
+  on_guess(cid, c, d) {
+    const { room, p } = this.current(c);
+    G.guess(room, p, d);
     this.broadcast();
   }
 
