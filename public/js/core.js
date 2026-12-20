@@ -44,7 +44,6 @@ export function shuffle(items) {
  *  2. the group gets the secret word, the impostor gets its hint (or nothing if noWord)
  *  3. who the impostor is
  *  4. speaking order (Fisher-Yates shuffle, or a rotation of the seating order if rotate=true)
- *     The impostor never speaks first: with only a hint and no clues to copy, that would be unfair.
  */
 export function setupRound({ count, categoryIds, used = [], rotate = false, noWord = false, custom = [] }) {
   const pool = [];
@@ -66,15 +65,10 @@ export function setupRound({ count, categoryIds, used = [], rotate = false, noWo
   const seats = Array.from({ length: count }, (_, i) => i);
   let order;
   if (rotate) {
-    let start = randInt(count - 1);
-    if (start >= impostor) start++; // any seat but the impostor's
+    const start = randInt(count);
     order = seats.map((_, k) => (start + k) % count);
   } else {
     order = shuffle(seats);
-    if (order[0] === impostor) {
-      const j = 1 + randInt(count - 1);
-      [order[0], order[j]] = [order[j], order[0]];
-    }
   }
   return { impostor, order, groupWord, impostorWord, pairKey: chosen.key, category: chosen.category, used: history };
 }

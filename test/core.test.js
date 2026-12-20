@@ -17,7 +17,7 @@ test('content: 15+ words per category, each with its own hint, no word twice in 
   }
 });
 
-test('impostor seat is uniform, never speaks first, and is otherwise in any position (5 players)', () => {
+test('impostor seat and speaking position are uniform (5 players)', () => {
   const N = 20000, n = 5;
   const seat = Array(n).fill(0), pos = Array(n).fill(0);
   for (let i = 0; i < N; i++) {
@@ -25,20 +25,18 @@ test('impostor seat is uniform, never speaks first, and is otherwise in any posi
     seat[r.impostor]++;
     pos[r.order.indexOf(r.impostor)]++;
   }
-  assert.equal(pos[0], 0);
-  for (const arr of [seat, pos.slice(1)]) {
-    const chi = arr.reduce((s, o) => s + (o - N / arr.length) ** 2 / (N / arr.length), 0);
-    assert.ok(chi < 18.5, `chi-square ${chi} too high for ${arr}`); // p~0.001 or stricter
+  for (const arr of [seat, pos]) {
+    const chi = arr.reduce((s, o) => s + (o - N / n) ** 2 / (N / n), 0);
+    assert.ok(chi < 18.5, `chi-square ${chi} too high for ${arr}`); // df=4, p~0.001
   }
 });
 
 test('rotation order keeps seating order and varies the start', () => {
   const starts = new Set();
   for (let i = 0; i < 200; i++) {
-    const { order, impostor } = setupRound({ count: 6, categoryIds: ALL, rotate: true });
+    const { order } = setupRound({ count: 6, categoryIds: ALL, rotate: true });
     for (let k = 1; k < 6; k++) assert.equal(order[k], (order[0] + k) % 6);
     starts.add(order[0]);
-    assert.notEqual(order[0], impostor);
   }
   assert.equal(starts.size, 6);
 });
