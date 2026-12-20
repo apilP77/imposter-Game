@@ -55,6 +55,8 @@ function noise(dur, vol, at = 0, cutoff = 1500) {
 const buzz = (ms) => navigator.vibrate?.(ms);
 
 export const sfx = {
+  // Countdown beep, higher for the last three seconds.
+  beep: (last) => tone(last ? 1320 : 880, 0.14, { type: 'square', vol: 0.09 }),
   tick: () => tone(1100, 0.035, { type: 'triangle', vol: 0.05 }),
   ding: () => (tone(988, 0.5, { vol: 0.12 }), tone(1319, 0.7, { vol: 0.09, at: 0.09 })),
   tap: () => tone(520, 0.06, { type: 'square', vol: 0.04 }),

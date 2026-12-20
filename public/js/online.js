@@ -1,7 +1,7 @@
 // Online mode client. It only ever receives its own card from the server.
 // After the cards are dealt there is nothing else to do in the app: the group plays out loud in their voice call.
 import { h, setMain, onLeave, toast, icons } from './ui.js';
-import { roleTip, cardWord, cardLabel, choiceChips, voteScreen, guessScreen, resultScreen, setRoleBadge, btn, wordOptions, title, notice, playerRow, menu } from './screens.js';
+import { roleTip, cardWord, cardLabel, choiceChips, voteScreen, guessScreen, resultScreen, setRoleBadge, btn, wordOptions, title, notice, playerRow, menu, fitWord } from './screens.js';
 import { sfx } from './sound.js';
 import { joke } from './jokes.js';
 import { CATEGORIES } from './words.js';
@@ -300,6 +300,7 @@ function cardScreen() {
   card.addEventListener('click', () => {
     cardShown = !cardShown;
     word.textContent = cardShown ? cardWord(v.word) : '';
+    fitWord(word);
     setRoleBadge(role, cardShown ? v.role : null);
     tip.textContent = cardShown ? tipText : '';
     flip.classList.toggle('flipped', cardShown);
@@ -320,11 +321,13 @@ function cardScreen() {
     clock,
     card,
     v.starter ? h('p', { class: 'hint center' }, `${v.starter} starts.`) : null,
+    v.isHost ? btn('Vote now', { kind: 'primary', onclick: () => send('callvote') }) : null,
     h('div', { class: 'jokecard' }, h('span', { class: 'wlabel' }, 'While you play'), h('p', null, jokeText)),
     v.isHost
-      ? [btn('Vote now', { kind: 'primary', onclick: () => send('callvote') }), moreMenu(...hostButtons(), btn('Leave room', { onclick: leaveRoom }))]
+      ? [moreMenu(...hostButtons(), btn('Leave room', { onclick: leaveRoom }))]
       : btn('Leave room', { onclick: leaveRoom })
   );
+  fitWord(word); // after the card is on the page, so it can be measured
 }
 
 /* ---------- vote, last guess, result ---------- */

@@ -1,6 +1,6 @@
 // Offline mode: one shared phone, no backend. Roles and words exist only in this module's memory.
 import { h, avatar, setMain, onLeave, icons, toast } from './ui.js';
-import { roleTip, cardWord, cardLabel, setRoleBadge, btn, wordOptions, title, sortable } from './screens.js';
+import { roleTip, cardWord, cardLabel, setRoleBadge, btn, wordOptions, title, sortable, fitWord } from './screens.js';
 import { sfx } from './sound.js';
 import { joke, lookAway } from './jokes.js';
 import { CATEGORIES } from './words.js';
@@ -150,6 +150,7 @@ function holdScreen(i) {
     tip.textContent = roleTip(shownRole, wordFor(i));
     front.classList.toggle('imp', shownRole === 'impostor');
     flip.classList.add('flipped', 'turn');
+    fitWord(word);
     sfx.flipUp();
     if (!revealed) {
       revealed = true;

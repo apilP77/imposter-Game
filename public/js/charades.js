@@ -1,6 +1,6 @@
 // Charades on one phone: hold it to your forehead, friends act the word out, you guess before the time runs out.
 import { h, avatar, setMain, onLeave, toast, icons } from './ui.js';
-import { btn, title, choiceChips, playerRow, menu, sortable } from './screens.js';
+import { btn, title, choiceChips, playerRow, menu, sortable, fitWord } from './screens.js';
 import { confetti } from './confetti.js';
 import { sanitizeText, NAME_MAX } from './core.js';
 import { sfx } from './sound.js';
@@ -145,8 +145,8 @@ function readyScreen() {
   const name = current().name;
   setMain(
     ...title(`${name}'s turn`, `Round ${round()}. ${name}, hold the phone sideways on your forehead, screen facing your friends.`),
-    h('p', { class: 'hint' }, 'Tilt the phone down when you get it, up to skip. Come back upright between words. Friends can tap the buttons instead. On a computer, use the down and up arrow keys.'),
-    btn('Start', { kind: 'primary', onclick: () => (askForTilt(), play()) }),
+    h('p', { class: 'hint' }, 'Tilt the phone down when you get it, up to skip. Come back upright between words. Friends can tap Skip. On a computer, use the down and up arrow keys.'),
+    btn('Start', { kind: 'primary', onclick: () => (sfx.tap(), askForTilt(), play()) }),
     btn('Change players or settings', { onclick: () => setupScreen() })
   );
 }
@@ -172,6 +172,7 @@ function play() {
     used = r.used;
     current = r.word;
     word.textContent = current;
+    fitWord(word);
     pop();
     try {
       localStorage.setItem(USED_KEY, JSON.stringify(used));
@@ -179,13 +180,14 @@ function play() {
       /* storage blocked: the history lasts until the page is closed */
     }
   };
-  // A short flash of green or orange says the move counted, since the guesser cannot see the buttons.
+  // A short flash of green or orange says the move counted, since the guesser cannot see the screen.
   let pause = 0;
   const answer = (list, sound, kind, label) => {
     if (!endsAt || pause) return;
     list.push(current);
     sound();
     navigator.vibrate?.(kind === 'got' ? 80 : [40, 40, 40]);
+    word.style.fontSize = '';
     word.textContent = label;
     word.className = 'charade-word ' + kind;
     pop();
@@ -197,7 +199,6 @@ function play() {
   };
   const markGot = () => answer(got, sfx.lock, 'got', 'Got it!');
   const markSkip = () => answer(skipped, sfx.flipDown, 'skipped', 'Skipped');
-  const gotIt = btn('Got it', { kind: 'primary', disabled: true, onclick: markGot });
   const skip = btn('Skip', { disabled: true, onclick: markSkip });
 
   const read = tiltReader();
@@ -215,22 +216,26 @@ function play() {
     mark();
   };
   window.addEventListener('keydown', onKey);
+  const refit = () => endsAt && !pause && fitWord(word); // the screen turned or changed size
+  window.addEventListener('resize', refit);
 
   const bar = h('i');
   const meter = h('div', { class: 'charade-meter', 'aria-hidden': 'true' }, bar);
 
   // A short countdown first, so the phone is in place before the first word shows.
   const startsAt = Date.now() + 3000;
+  let beeped = 0; // the last second that has already beeped
   const tick = () => {
     const now = Date.now();
     if (!endsAt) {
       if (now < startsAt) return (word.textContent = String(Math.ceil((startsAt - now) / 1000)));
       endsAt = now + S.seconds * 1000;
-      gotIt.disabled = skip.disabled = false;
+      skip.disabled = false;
       nextWord();
     }
     const left = Math.ceil((endsAt - now) / 1000);
     if (left <= 0) return finish(got, skipped);
+    if (left <= 10 && left !== beeped) sfx.beep((beeped = left) <= 3);
     clock.textContent = `${left} seconds · ${got.length} got`;
     bar.style.width = `${Math.max(0, (endsAt - now) / (S.seconds * 10))}%`;
     meter.classList.toggle('low', left <= 10);
@@ -241,10 +246,11 @@ function play() {
     clearTimeout(pause);
     window.removeEventListener('deviceorientation', onTilt);
     window.removeEventListener('keydown', onKey);
+    window.removeEventListener('resize', refit);
     document.body.classList.remove('charades-play');
   });
-  setMain(clock, meter, word, h('div', { class: 'charade-buttons' }, skip, gotIt));
-  document.body.classList.add('charades-play'); // hides the header and footer, so the word fits a sideways phone
+  document.body.classList.add('charades-play'); // before the screen is drawn, so the word is measured at its real size
+  setMain(h('div', { class: 'charade-stage' }, clock, meter, word, skip));
 }
 
 const scoreboard = () =>

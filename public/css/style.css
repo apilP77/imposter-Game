@@ -157,14 +157,25 @@ p { margin: 0; }
 @keyframes charade-pop { from { transform: scale(0.82) rotate(-2deg); opacity: 0.2; } to { transform: none; opacity: 1; } }
 .charade-word.got { background: var(--green); }
 .charade-word.skipped { background: var(--red); }
+body.charades-play { overflow: hidden; }
 body.charades-play .top, body.charades-play .foot { display: none; }
-@media (orientation: landscape) and (max-height: 600px) {
-  body.charades-play .shell { max-width: 100%; }
-  body.charades-play .charade-word { min-height: 42vh; font-size: clamp(3rem, 16vmin, 6rem); }
-  body.charades-play .charade-buttons .btn { min-height: 56px; }
+body.charades-play .screen { animation: none; } /* a moving parent would break the full-screen stage */
+.charade-stage {
+  position: fixed; inset: 0; z-index: 15; display: flex; flex-direction: column; gap: 12px; overflow: hidden; background: var(--panel);
+  padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
 }
-.charade-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.charade-buttons .btn { min-height: 84px; font-size: 1.3rem; }
+.charade-stage > * { flex: none; }
+.charade-stage .charade-word { flex: 1; min-height: 0; overflow: hidden; overflow-wrap: normal; font-size: clamp(3rem, 16vmin, 6rem); }
+.charade-stage .btn { align-self: center; width: min(100%, 360px); min-height: 64px; font-size: 1.3rem; }
+/* Phone upright (or rotation locked): turn the whole stage sideways. A real landscape screen is left alone. */
+@media (orientation: portrait) {
+  .charade-stage {
+    inset: auto; top: 50%; left: 50%; width: 100vh; width: 100dvh; height: 100vw;
+    transform: translate(-50%, -50%) rotate(90deg);
+    /* turned a quarter to the right, so the phone's right edge is now the top, its bottom is the right, and so on */
+    padding: max(14px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-top));
+  }
+}
 .name-row { display: flex; align-items: center; gap: 10px; }
 .name-row .input { min-width: 0; }
 .grip { flex: none; width: 32px; height: 48px; padding: 4px; border: 0; background: none; color: var(--muted); cursor: grab; touch-action: none; }
@@ -641,7 +652,7 @@ body::after { animation: drift 20s ease-in-out infinite alternate-reverse; }
 .holdcard.big .corner, body.holding .holdcard.big .corner { position: static; margin: 0; line-height: 1.25; font-size: clamp(0.68rem, 3.2vw, 0.85rem); }
 .holdcard.big .face, body.holding .holdcard.big .face, body.holding .holdcard.big .face.front { padding: 18px 16px; gap: 10px; }
 .holdcard.big .rolebadge { flex: none; max-width: 100%; white-space: nowrap; padding: 8px 12px; font-size: clamp(0.7rem, 3.5vw, 1rem); letter-spacing: 0.04em; }
-.holdcard.big .word { font-size: clamp(1.7rem, 9vmin, 3.4rem); }
+.holdcard.big .word { font-size: clamp(2.2rem, 11.5vmin, 4rem); }
 .holdcard.big .word::after { margin-top: 10px; }
 .holdcard.big .tip { font-size: 0.9rem; line-height: 1.35; }
 @media (orientation: portrait) and (max-height: 700px) { body.holding .holdcard.big .tip { display: none; } }
@@ -681,3 +692,34 @@ body::after { animation: drift 20s ease-in-out infinite alternate-reverse; }
   .flip.turn .face.front::after { content: ''; position: absolute; top: -20%; bottom: -20%; left: 0; width: 55%; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14) 30%, rgba(255, 255, 255, 0.5) 50%, rgba(255, 255, 255, 0.14) 70%, transparent); transform: translateX(-160%) skewX(-18deg); animation: card-glaze 0.75s cubic-bezier(0.4, 0, 0.2, 1) 0.42s forwards; }
 }
 @keyframes card-glaze { to { transform: translateX(320%) skewX(-18deg); } }
+
+/* pick-one choices: plain buttons, no tick box */
+.chips.one .chip { justify-content: center; text-align: center; }
+.chips.one .chip::before, .chips.one .chip::after { display: none; }
+.holdcard.big .word { width: 100%; text-align: center; overflow-wrap: normal; }
+.chips.one { display: flex; flex-wrap: wrap; }
+.chips.one .chip { flex: 1 1 84px; width: auto; padding-left: 8px; padding-right: 8px; }
+
+/* ---- phones: look like an app, not a page inside a box (buttons and colours unchanged) ---- */
+@media (max-width: 600px) {
+  body { padding: 0; background: var(--panel); }
+  body::before, body::after { display: none; }
+  .shell {
+    max-width: none; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column;
+    border: 0; border-radius: 0; box-shadow: none;
+    padding: 0 max(16px, env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  }
+  /* the title bar stays at the top while the page scrolls */
+  .top { position: sticky; top: 0; z-index: 10; background: var(--panel); padding-top: calc(10px + env(safe-area-inset-top)); padding-bottom: 14px; margin-bottom: 18px; }
+  #app { flex: 1 0 auto; }
+  .foot { margin-top: 24px; }
+  /* the main button stays within thumb reach */
+  .screen > .btn.primary:not(.next-sticky) { position: sticky; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 6; box-shadow: 0 4px 0 var(--shadow), 0 0 0 6px var(--panel); }
+  .screen > .btn.primary:disabled { opacity: 1; filter: grayscale(0.55); }
+  .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
+
+  /* the card screen still fills exactly one screen */
+  body.holding { padding: 0; }
+  body.holding .shell { height: 100vh; height: 100dvh; min-height: 0; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+  body.holding .top { position: relative; margin-bottom: 14px; }
+}

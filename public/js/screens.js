@@ -16,12 +16,12 @@ export const title = (text, sub) => [
 export const notice = (text, kind = '') => h('p', { class: ('notice ' + kind).trim(), role: 'status' }, text);
 
 export const ROLE = {
-  impostor: { label: 'You are the Impostor', tip: 'You do not know the secret word. Use your hint and blend in. If caught, say your guess out loud to win.' },
-  group: { label: 'You are in the Group', tip: 'Give one-word clues about your word, never the word itself. Do not make it too easy to guess.' },
+  impostor: { label: 'You are the Impostor', tip: 'Blend in. If caught, guess the word to win.' },
+  group: { label: 'You are in the Group', tip: 'Give one clue. Never say the word.' },
 };
 /** Mr. White mode: the impostor has no hint at all, so the tip is different. */
 export const roleTip = (role, word) =>
-  role === 'impostor' && !word ? 'You have no hint. Use the category and the other clues, and blend in.' : ROLE[role].tip;
+  role === 'impostor' && !word ? 'No hint. Listen to the clues and blend in.' : ROLE[role].tip;
 export const cardWord = (word) => word || 'No hint';
 export const cardLabel = (role) => (role === 'impostor' ? 'Your hint is' : 'Your word is');
 
@@ -29,6 +29,13 @@ export const cardLabel = (role) => (role === 'impostor' ? 'Your hint is' : 'Your
 export function setRoleBadge(el, role) {
   if (!role) return (el.textContent = '');
   el.replaceChildren(h('span', { class: 'ri', html: role === 'impostor' ? icons.mask : icons.shield }), ROLE[role].label);
+}
+
+/** Shrink a long word so it is never broken in the middle. Call once the card is on the page. */
+export function fitWord(el) {
+  el.style.fontSize = '';
+  let size = parseFloat(getComputedStyle(el).fontSize);
+  while (el.scrollWidth > el.clientWidth && size > 18) el.style.fontSize = `${(size -= 2)}px`;
 }
 
 /** Row for a player: avatar, name, optional tag. */
@@ -196,7 +203,7 @@ export function choiceChips(options, current, onPick) {
       chips.forEach((c, j) => c.setAttribute('aria-pressed', String(j === i)));
     })
   );
-  return h('div', { class: 'chips' }, chips);
+  return h('div', { class: 'chips one' }, chips); // "one": only one can be picked, so no tick boxes
 }
 
 /** A collapsible menu row: title on the left, current choice on the right. */
