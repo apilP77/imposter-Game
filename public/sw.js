@@ -1,6 +1,6 @@
 // Caches the app shell so the game (especially Offline mode) opens instantly and works without internet.
 // Online mode still needs the network: WebSocket traffic (/ws/*) is never cached.
-const CACHE = 'impostor-v44';
+const CACHE = 'impostor-v45';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
   'js/app.js', 'js/ui.js', 'js/screens.js', 'js/offline.js', 'js/online.js', 'js/net.js', 'js/core.js', 'js/words.js', 'js/config.js', 'js/sound.js', 'js/confetti.js', 'js/jokes.js', 'js/spin.js', 'js/spin-logic.js',

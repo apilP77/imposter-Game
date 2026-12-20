@@ -16,7 +16,7 @@ export const title = (text, sub) => [
 export const notice = (text, kind = '') => h('p', { class: ('notice ' + kind).trim(), role: 'status' }, text);
 
 export const ROLE = {
-  impostor: { label: 'You are the Impostor', tip: 'You do not know the secret word. Use your hint and blend in. If caught, guess the word to win.' },
+  impostor: { label: 'You are the Impostor', tip: 'You do not know the secret word. Use your hint and blend in. If caught, say your guess out loud to win.' },
   group: { label: 'You are in the Group', tip: 'Give one-word clues about your word, never the word itself. Do not make it too easy to guess.' },
 };
 /** Mr. White mode: the impostor has no hint at all, so the tip is different. */

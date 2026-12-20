@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomCore, PROTOCOL } from '../server/room.js';
-import { startGame, viewFor, accuse, guess } from '../server/game.js';
+import { startGame, viewFor } from '../server/game.js';
 import { ROOM_TTL, IDLE_TTL, EMPTY_TTL } from '../server/game.js';
 import { newRoomCode } from '../public/js/core.js';
 
@@ -229,33 +229,12 @@ function dealt() {
   startGame(room, room.players[0], { cats: ['custom'], custom: [['Pizza', 'Oven']] });
   const imp = room.players.find((p) => p.pid === room.secret.impostor);
   const other = room.players.find((p) => p !== imp);
-  return { room, host: room.players[0], imp, other };
+  return { room, imp, other };
 }
 
-test('the impostor gets the hint; nothing is revealed before the vote', () => {
+test('the impostor gets the hint, the group gets the word, and nothing else is sent', () => {
   const { room, imp, other } = dealt();
   assert.equal(viewFor(room, imp).word, 'Oven');
   assert.equal(viewFor(room, other).word, 'Pizza');
-  for (const p of room.players) assert.equal(viewFor(room, p).result, null);
-});
-
-test('only the host enters the vote; voting out the wrong player means the impostor wins', () => {
-  const { room, host, other } = dealt();
-  const guest = room.players[1];
-  assert.throws(() => accuse(room, guest, { id: other.pid }), /host/);
-  accuse(room, host, { id: other.pid });
-  assert.equal(viewFor(room, other).result.winner, 'impostor');
-});
-
-test('a caught impostor gets exactly one guess, and only they can make it', () => {
-  for (const [text, winner] of [['pizza', 'impostor'], ['burger', 'group']]) {
-    const { room, host, imp, other } = dealt();
-    accuse(room, host, { id: imp.pid });
-    assert.equal(viewFor(room, other).stage, 'guess');
-    assert.equal(viewFor(room, other).result, null);
-    assert.throws(() => guess(room, other, { text }), /impostor/);
-    guess(room, imp, { text });
-    assert.equal(viewFor(room, other).result.winner, winner);
-    assert.throws(() => guess(room, imp, { text }), /nothing/);
-  }
+  assert.ok(!JSON.stringify(viewFor(room, imp)).includes('Pizza'));
 });

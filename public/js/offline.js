@@ -1,10 +1,10 @@
 // Offline mode: one shared phone, no backend. Roles and words exist only in this module's memory.
 import { h, avatar, setMain, onLeave, icons, toast } from './ui.js';
-import { roleTip, cardWord, cardLabel, voteScreen, guessScreen, resultScreen, setRoleBadge, btn, wordOptions, title } from './screens.js';
+import { roleTip, cardWord, cardLabel, setRoleBadge, btn, wordOptions, title } from './screens.js';
 import { sfx } from './sound.js';
 import { joke, lookAway } from './jokes.js';
 import { CATEGORIES } from './words.js';
-import { setupRound, sanitizeText, isGuessCorrect, GUESS_MAX, MIN_PLAYERS, MAX_PLAYERS, NAME_MAX } from './core.js';
+import { setupRound, sanitizeText, MIN_PLAYERS, MAX_PLAYERS, NAME_MAX } from './core.js';
 
 // Remembered between rounds of the same group. Never roles.
 const newPlayer = (color) => ({ name: '', color });
@@ -154,7 +154,6 @@ function begin() {
   G = {
     names, impostor: r.impostor, order: r.order, groupWord: r.groupWord, impostorWord: r.impostorWord, category: r.category,
     hideCategory: S.o.hideCategory,
-    colors: S.players.map((p) => p.color),
   };
   inProgress = true;
   revealList();
@@ -274,62 +273,28 @@ function holdScreen(i) {
   document.body.classList.add('holding');
 }
 
-/* ---------- play out loud, then the vote, then the caught impostor's last guess ---------- */
+/* ---------- done: the group plays, votes and guesses out loud ---------- */
 function finished() {
-  const first = G.names[G.order[0]];
+  inProgress = false;
+  const round = G;
+  const first = round.names[round.order[0]];
+  const answer = h('div', { class: 'stack' });
+  answer.append(
+    btn('Round over? Show the answer', {
+      onclick: () =>
+        answer.replaceChildren(
+          h('div', { class: 'facts-card' }, h('span', { class: 'wlabel' }, 'The impostor was'), h('span', { class: 'wword' }, round.names[round.impostor]),
+            h('span', { class: 'hint' }, `Secret word: ${round.groupWord}.${round.impostorWord ? ` Hint: ${round.impostorWord}.` : ''}`))
+        ),
+    })
+  );
   setMain(
     h('div', { class: 'center' }, h('span', { class: 'logo-lg', html: icons.logo })),
-    ...title('All cards dealt', 'Put the phone down and play out loud. Take turns giving one-word clues, talk it through, then vote.'),
+    ...title('All cards dealt', 'Put the phone down and play out loud. Give one-word clues, talk it through, then point at who you suspect. A caught impostor gets one guess at the word.'),
     h('div', { class: 'facts-card' }, h('span', { class: 'wlabel' }, 'Starts'), h('span', { class: 'wword' }, first), h('span', { class: 'hint' }, 'then everyone goes around the table in seating order')),
     h('div', { class: 'jokecard' }, h('span', { class: 'wlabel' }, 'While you play'), h('p', null, joke())),
-    btn('We have voted', { kind: 'primary', onclick: vote }),
-    btn('Deal again with the same players', { onclick: begin })
-  );
-}
-
-function vote() {
-  setMain(
-    ...voteScreen({
-      heading: 'Who did you vote out?',
-      sub: 'Everyone points at once. If it is a tie, talk and point again.',
-      options: G.names.map((name, id) => ({ id, name, color: G.colors[id] })),
-      onVote: (id) => (id === G.impostor ? lastGuess() : result('impostor', 'wrong', { outName: G.names[id] })),
-    }),
-    btn('Back', { onclick: finished })
-  );
-}
-
-function lastGuess() {
-  setMain(
-    ...guessScreen({
-      heading: `Caught! ${G.names[G.impostor]}, one last guess`,
-      sub: 'Guess the secret word to steal the win.',
-      onSubmit: (guess) => {
-        const right = isGuessCorrect(guess, G.groupWord);
-        result(right ? 'impostor' : 'group', right ? 'guess-right' : 'guess-wrong', { guess: sanitizeText(guess, GUESS_MAX) });
-      },
-    }),
-    btn('No guess, show the answer', { onclick: () => result('group', 'skipped') })
-  );
-}
-
-function result(winner, reason, extra = {}) {
-  inProgress = false;
-  setMain(
-    ...resultScreen({
-      ...extra,
-      winner,
-      reason,
-      impostorName: G.names[G.impostor],
-      impostorColor: G.colors[G.impostor],
-      groupWord: G.groupWord,
-      impostorWord: G.impostorWord,
-      category: G.category,
-      rows: [],
-      action: [
-        btn('Play again with the same players', { kind: 'primary', onclick: begin }),
-        btn('Change players or options', { onclick: () => ((G = null), setupScreen()) }),
-      ],
-    })
+    answer,
+    btn('Deal again with the same players', { kind: 'primary', onclick: begin }),
+    btn('Change players or options', { onclick: () => ((G = null), setupScreen()) })
   );
 }
