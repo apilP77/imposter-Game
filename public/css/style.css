@@ -90,7 +90,9 @@ p { margin: 0; }
 :focus-visible { outline: 3px dashed var(--ink); outline-offset: 3px; }
 
 /* layout bits */
-.screen { display: flex; flex-direction: column; gap: 16px; animation: screen-in 0.2s ease-out; }
+.screen { display: flex; flex-direction: column; gap: 16px; }
+.screen.enter { animation: slide-in 0.22s ease-out; }
+@keyframes slide-in { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .center { display: flex; justify-content: center; text-align: center; }
 .lead { font-size: 1.1rem; }
@@ -727,3 +729,17 @@ body::after { animation: drift 20s ease-in-out infinite alternate-reverse; }
   body.holding .shell { height: 100vh; height: 100dvh; min-height: 0; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
   body.holding .top { position: relative; margin-bottom: 14px; }
 }
+
+.shell { overflow-x: clip; } /* a sliding screen never makes the page scroll sideways */
+button.code { width: 100%; padding: 0; background: none; border: 0; color: inherit; cursor: pointer; }
+.wtags { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.wtag { padding: 6px 12px; font-weight: 800; color: #fffaf0; border: 2px solid var(--line); border-radius: 999px; }
+.wtag.got { background: var(--green); }
+.wtag.skipped { background: var(--red); }
+.crown { font-size: 5rem; line-height: 1; text-align: center; }
+.drumroll { display: flex; flex-direction: column; align-items: center; gap: 24px; min-height: 55vh; justify-content: center; text-align: center; }
+.drum-mask { width: 110px; height: 110px; }
+.drum-mask svg { width: 100%; height: 100%; }
+@media (prefers-reduced-motion: no-preference) { .drum-mask { animation: drum-shake 0.18s linear infinite alternate; } }
+@keyframes drum-shake { from { transform: rotate(-6deg); } to { transform: rotate(6deg) scale(1.06); } }
+.spin-result { scroll-margin-bottom: 20px; }

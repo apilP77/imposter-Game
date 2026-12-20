@@ -55,6 +55,10 @@ function noise(dur, vol, at = 0, cutoff = 1500) {
 const buzz = (ms) => navigator.vibrate?.(ms);
 
 export const sfx = {
+  // About two seconds of quickening, rising taps.
+  drumroll() {
+    for (let at = 0, gap = 0.11; at < 2; at += gap, gap = Math.max(0.04, gap * 0.95)) noise(0.05, 0.08 + at * 0.06, at, 700);
+  },
   // Countdown beep, higher for the last three seconds.
   beep: (last) => tone(last ? 1320 : 880, 0.14, { type: 'square', vol: 0.09 }),
   tick: () => tone(1100, 0.035, { type: 'triangle', vol: 0.05 }),

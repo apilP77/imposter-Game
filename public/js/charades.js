@@ -122,7 +122,7 @@ function setupScreen(focusLast = false) {
   const timeMenu = menu('time', S, 'Time for each turn', `${S.seconds} seconds`,
     choiceChips([[30, '30 seconds'], [60, '60 seconds'], [90, '90 seconds']], S.seconds, (v) => ((S.seconds = v), timeMenu.setValue(`${v} seconds`))));
   setMain(
-    ...title('Charades', 'One person holds the phone to their forehead. Everyone else acts the word out. Drag the dots to change who goes first.'),
+    ...title('Charades', 'One guesses, everyone else acts. Drag the dots to change who goes first.'),
     list,
     add,
     h('div', { class: 'stack' }, catMenu, timeMenu),
@@ -132,9 +132,11 @@ function setupScreen(focusLast = false) {
 }
 
 // iPhones only share the motion sensor after asking, and only straight from a tap.
+let tiltAllowed = false; // ask at most once each time the app is opened
 async function askForTilt() {
   try {
-    if (typeof DeviceOrientationEvent?.requestPermission === 'function') await DeviceOrientationEvent.requestPermission();
+    if (!tiltAllowed && typeof DeviceOrientationEvent?.requestPermission === 'function')
+      tiltAllowed = (await DeviceOrientationEvent.requestPermission()) === 'granted';
   } catch {
     /* refused or unsupported: the buttons still work */
   }
@@ -149,8 +151,8 @@ function readyScreen() {
   inProgress = started();
   const name = current().name;
   setMain(
-    ...title(`${name}'s turn`, `Round ${round()}. ${name}, hold the phone sideways on your forehead, screen facing your friends.`),
-    h('p', { class: 'hint' }, 'Tilt the phone down when you get it, up to skip. Come back upright between words. On a computer, use the down and up arrow keys.'),
+    ...title(`${name}'s turn`, `Round ${round()}. Hold the phone sideways on your forehead, screen to your friends.`),
+    h('p', { class: 'hint' }, 'Tilt down when you get it, up to skip. Come back upright between words.'),
     btn('Start', { kind: 'primary', onclick: () => (sfx.tap(), askForTilt(), goFullScreen(), play()) }),
     btn('Change players or settings', { onclick: () => setupScreen() })
   );
@@ -270,12 +272,14 @@ function finish(got, skipped) {
   inProgress = true;
   sfx.stamp('group');
   navigator.vibrate?.(300);
-  const list = (label, items) => (items.length ? [h('h3', null, label), h('p', null, items.join(', '))] : null);
+  // Green with a tick for guessed, red with a cross for skipped, so colour is not the only sign.
+  const list = (label, items, kind, mark) =>
+    items.length ? [h('h3', null, label), h('ul', { class: 'wtags' }, items.map((w) => h('li', { class: 'wtag ' + kind }, `${mark} ${w}`)))] : null;
   const left = S.players.filter((p) => p.turns === fewest()).length;
   setMain(
     ...title('Time is up', `${player.name} guessed ${got.length}.`),
-    list('Guessed', got),
-    list('Skipped', skipped),
+    list('Guessed', got, 'got', '✓'),
+    list('Skipped', skipped, 'skipped', '✕'),
     h('h3', null, 'Scoreboard'),
     scoreboard(),
     btn(`Next: ${current().name}`, { kind: 'primary', onclick: readyScreen }),
@@ -290,10 +294,14 @@ function winnerScreen() {
   inProgress = false;
   const best = ranking(S.players).filter((r) => r.place === 1).map((r) => r.player.name);
   setMain(
+    h('div', { class: 'crown', 'aria-hidden': 'true' }, '👑'),
     ...title(best.length > 1 ? 'It is a tie' : `${best[0]} wins`, best.length > 1 ? best.join(' and ') : 'Best guesser tonight.'),
     scoreboard(),
     btn('Play again', { kind: 'primary', onclick: () => (reset(), readyScreen()) }),
     btn('Change players or settings', { onclick: newGame })
   );
+  sfx.stamp('group');
   setTimeout(confetti, 200);
+  const second = setTimeout(confetti, 1300);
+  onLeave(() => clearTimeout(second));
 }

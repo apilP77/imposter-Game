@@ -47,6 +47,11 @@ function sliceColors(i, n) {
   return base;
 }
 
+function coloured(el, colour) {
+  el.style.setProperty('--c', colour);
+  return el;
+}
+
 /* ---------- Screen 1: names ---------- */
 function namesScreen() {
   const list = h('ul', { class: 'list spin-list', 'aria-label': 'Players' });
@@ -61,7 +66,7 @@ function namesScreen() {
         h(
           'li',
           { class: 'spin-row' },
-          h('span', { class: 'av', style: `--c:${SLICE_PALETTE[i % SLICE_PALETTE.length]}`, 'aria-hidden': 'true' }, [...name][0].toUpperCase()),
+          coloured(h('span', { class: 'av', 'aria-hidden': 'true' }, [...name][0].toUpperCase()), sliceColors(i, S.names.length)),
           h('span', { class: 'spin-name' }, name),
           h('button', { class: 'btn small icon', type: 'button', 'aria-label': `Remove ${name}`, onclick: () => (S.names.splice(i, 1), save(), render()) }, '×')
         )
@@ -163,7 +168,7 @@ function buildFrame() {
   return svg;
 }
 
-const pointerSvg = `<svg viewBox="0 0 44 56" aria-hidden="true" focusable="false"><path d="M22 53 L4 18 A19 19 0 1 1 40 18 Z" fill="#e5a832" stroke="#2b1a10" stroke-width="3.4" stroke-linejoin="round"/><circle cx="22" cy="18" r="6" fill="#c4442f" stroke="#2b1a10" stroke-width="2.6"/></svg>`;
+const pointerSvg = `<svg viewBox="0 -3 44 59" aria-hidden="true" focusable="false"><path d="M22 53 L4 18 A19 19 0 1 1 40 18 Z" fill="#e5a832" stroke="#2b1a10" stroke-width="3.4" stroke-linejoin="round"/><circle cx="22" cy="18" r="6" fill="#c4442f" stroke="#2b1a10" stroke-width="2.6"/></svg>`;
 
 function wheelScreen() {
   const names = [...S.names];
@@ -277,6 +282,7 @@ function wheelScreen() {
     result.classList.remove('idle', 'pop');
     void result.offsetWidth;
     result.classList.add('pop');
+    result.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' }); // the name is the point: keep it on screen
     sfx.ding();
     confetti(['#e5a832', '#fff4e0', '#a8321f', '#ffd45a']);
     navigator.vibrate?.(60);

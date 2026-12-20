@@ -38,6 +38,26 @@ export function fitWord(el) {
   while (el.scrollWidth > el.clientWidth && size > 18) el.style.fontSize = `${(size -= 2)}px`;
 }
 
+/** The categories picked last time on this phone. Anything missing or broken means all of them. */
+const CATS_KEY = 'impostor-cats';
+export function savedCats() {
+  const all = CATEGORIES.map((c) => c.id);
+  try {
+    const saved = JSON.parse(localStorage.getItem(CATS_KEY)).filter((id) => all.includes(id));
+    if (saved.length) return new Set(saved);
+  } catch {
+    /* nothing saved, or storage is blocked */
+  }
+  return new Set(all);
+}
+export function saveCats(cats) {
+  try {
+    localStorage.setItem(CATS_KEY, JSON.stringify([...cats]));
+  } catch {
+    /* storage blocked */
+  }
+}
+
 /** Row for a player: avatar, name, optional tag. */
 export function playerRow(player, { state = '', tag = '', you = false } = {}) {
   const li = h(

@@ -1,17 +1,26 @@
 // Offline mode: one shared phone, no backend. Roles and words exist only in this module's memory.
 import { h, avatar, setMain, onLeave, icons, toast } from './ui.js';
-import { roleTip, cardWord, cardLabel, setRoleBadge, btn, wordOptions, title, sortable, fitWord } from './screens.js';
+import { roleTip, cardWord, cardLabel, setRoleBadge, btn, wordOptions, title, sortable, fitWord, savedCats, saveCats } from './screens.js';
 import { sfx } from './sound.js';
 import { joke, lookAway } from './jokes.js';
-import { CATEGORIES } from './words.js';
 import { setupRound, sanitizeText, MIN_PLAYERS, MAX_PLAYERS, NAME_MAX } from './core.js';
 
 // Remembered between rounds of the same group. Never roles.
 const newPlayer = (color) => ({ name: '', color });
 const S = {
   players: [0, 1, 2].map(newPlayer), // in seating order
-  o: { cats: new Set(CATEGORIES.map((c) => c.id)), noWord: false, hideCategory: false, custom: [] },
+  o: { cats: savedCats(), noWord: false, hideCategory: false, custom: [] },
 };
+
+// The names from last time, so the same group does not retype them.
+const NAMES_KEY = 'impostor-names';
+try {
+  const names = JSON.parse(localStorage.getItem(NAMES_KEY));
+  if (Array.isArray(names) && names.length >= MIN_PLAYERS)
+    S.players = names.slice(0, MAX_PLAYERS).map((n, i) => ({ ...newPlayer(i), name: sanitizeText(n, NAME_MAX) }));
+} catch {
+  /* nothing saved, or storage is blocked */
+}
 
 // Which pairs this phone has already played, so they do not come back after closing the app.
 const USED_KEY = 'impostor-used';
@@ -85,7 +94,7 @@ function setupScreen(focusLast = false) {
     disabled: S.players.length >= MAX_PLAYERS,
   });
   setMain(
-    ...title('Offline game', `Enter ${MIN_PLAYERS} to ${MAX_PLAYERS} names in the order you sit around the table. Drag the dots to move someone.`),
+    ...title('Offline game', 'Add names in seating order. Drag the dots to move someone.'),
     list,
     add,
     wordOptions(S.o),
@@ -100,6 +109,12 @@ function begin() {
   if (new Set(names.map((n) => n.toLowerCase())).size !== names.length) return toast('Each player needs a different name.');
   if (!S.o.cats.size) return toast('Pick at least one category.');
   S.players.forEach((p, i) => (p.name = names[i]));
+  saveCats(S.o.cats);
+  try {
+    localStorage.setItem(NAMES_KEY, JSON.stringify(names));
+  } catch {
+    /* storage blocked */
+  }
   const r = setupRound({ count: names.length, categoryIds: [...S.o.cats], noWord: S.o.noWord, custom: S.o.custom, used, rotate: true });
   saveUsed(r.used);
   G = {
@@ -223,6 +238,7 @@ function holdScreen(i) {
     )
   );
   document.body.classList.add('holding');
+  document.querySelector('#app .screen').classList.remove('enter'); // cards change at once, no slide
 }
 
 /* ---------- done: the group plays, votes and guesses out loud ---------- */
@@ -230,22 +246,11 @@ function finished() {
   inProgress = false;
   const round = G;
   const first = round.names[round.order[0]];
-  const answer = h('div', { class: 'stack' });
-  answer.append(
-    btn('Round over? Show the answer', {
-      onclick: () =>
-        answer.replaceChildren(
-          h('div', { class: 'facts-card' }, h('span', { class: 'wlabel' }, 'The impostor was'), h('span', { class: 'wword' }, round.names[round.impostor]),
-            h('span', { class: 'hint' }, `Secret word: ${round.groupWord}.${round.impostorWord ? ` Hint: ${round.impostorWord}.` : ''}`))
-        ),
-    })
-  );
   setMain(
     h('div', { class: 'center' }, h('span', { class: 'logo-lg', html: icons.logo })),
     ...title('All cards dealt', 'Put the phone down and play out loud. Give one-word clues, talk it through, then point at who you suspect. A caught impostor gets one guess at the word.'),
     h('div', { class: 'facts-card' }, h('span', { class: 'wlabel' }, 'Starts'), h('span', { class: 'wword' }, first), h('span', { class: 'hint' }, 'then everyone goes around the table in seating order')),
     h('div', { class: 'jokecard' }, h('span', { class: 'wlabel' }, 'While you play'), h('p', null, joke())),
-    answer,
     btn('Deal again with the same players', { kind: 'primary', onclick: begin }),
     btn('Change players or options', { onclick: () => ((G = null), setupScreen()) })
   );

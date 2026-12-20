@@ -1,10 +1,9 @@
 // Online mode client. It only ever receives its own card from the server.
 // After the cards are dealt there is nothing else to do in the app: the group plays out loud in their voice call.
 import { h, setMain, onLeave, toast, icons } from './ui.js';
-import { roleTip, cardWord, cardLabel, choiceChips, voteScreen, guessScreen, resultScreen, setRoleBadge, btn, wordOptions, title, notice, playerRow, menu, fitWord } from './screens.js';
+import { roleTip, cardWord, cardLabel, choiceChips, voteScreen, guessScreen, resultScreen, setRoleBadge, btn, wordOptions, title, notice, playerRow, menu, fitWord, savedCats, saveCats } from './screens.js';
 import { sfx } from './sound.js';
 import { joke } from './jokes.js';
-import { CATEGORIES } from './words.js';
 import { Net } from './net.js';
 import { MIN_PLAYERS, NAME_MAX, newRoomCode } from './core.js';
 
@@ -32,7 +31,7 @@ let picked = null; // my choice on the vote screen, before it is locked in
 let ballot = ''; // which round and vote `picked` belongs to
 let shown = ''; // which screen is up, to keep the scroll position when it only updates
 const draft = { name: '', code: '', guess: '' };
-const opts = { cats: new Set(CATEGORIES.map((c) => c.id)), noWord: false, hideCategory: false, custom: [], minutes: 3 };
+const opts = { cats: savedCats(), noWord: false, hideCategory: false, custom: [], minutes: 3 };
 
 export function prefillCode(code) {
   draft.code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
@@ -206,7 +205,7 @@ function entryScreen() {
   const create = btn('Create a room', { kind: invited ? '' : 'primary', onclick: () => createRoom(name.value) });
   const join = btn('Join room', { kind: invited ? 'primary' : '', onclick: () => joinRoom(code.value, name.value) });
   return [
-    ...title(invited ? `You are invited to room ${draft.code}` : 'Online game', invited ? 'Type your name and join.' : 'Everyone joins from their own phone and talks in a voice call.'),
+    ...title(invited ? `You are invited to room ${draft.code}` : 'Online game', invited ? 'Type your name and join.' : 'Everyone uses their own phone, in a voice call.'),
     name,
     ...(invited ? [join, h('div', { class: 'or' }, 'or start your own'), create] : [create, h('div', { class: 'or' }, 'or join a friend'), code, join]),
   ];
@@ -231,8 +230,8 @@ function lobbyScreen() {
   // The lobby redraws when someone joins: keep the host's cursor where it was.
   const typing = document.activeElement?.matches?.('#app input') ? document.activeElement.getAttribute('aria-label') : null;
   setMain(
-    ...title('Room code', 'Friends enter this code to join. Rooms close after 3 hours.'),
-    h('div', { class: 'code', 'aria-label': 'Room code ' + v.code.split('').join(' ') }, v.code.split('').map((ch) => h('span', null, ch))),
+    ...title('Room code', 'Friends join with this code. Tap it to copy.'),
+    h('button', { class: 'code', type: 'button', 'aria-label': `Room code ${v.code.split('').join(' ')}. Tap to copy`, onclick: () => copyCode(v.code) }, v.code.split('').map((ch) => h('span', null, ch))),
     btn(navigator.share ? 'Share invite link' : 'Copy invite link', { onclick: shareInvite }),
     h('ul', { class: 'list' }, v.players.map((p) => playerRow(p, { you: p.id === v.you, tag: !p.connected ? 'Away' : p.host ? 'Host' : '' }))),
     h('p', { class: 'hint center' }, `${here} of ${MIN_PLAYERS}+ players joined`),
@@ -242,13 +241,22 @@ function lobbyScreen() {
           btn(here < MIN_PLAYERS ? `Need ${MIN_PLAYERS - here} more player${MIN_PLAYERS - here === 1 ? '' : 's'}` : 'Deal the cards', {
             kind: 'primary',
             disabled: here < MIN_PLAYERS,
-            onclick: () => send('start', { cats: [...opts.cats], noWord: opts.noWord, minutes: opts.minutes, hideCategory: opts.hideCategory, custom: opts.custom }),
+            onclick: () => saveCats(opts.cats) || send('start', { cats: [...opts.cats], noWord: opts.noWord, minutes: opts.minutes, hideCategory: opts.hideCategory, custom: opts.custom }),
           }),
         ]
       : notice('Waiting for the host to deal the cards.'),
     btn('Leave room', { onclick: leaveRoom })
   );
   if (typing) document.querySelector(`#app input[aria-label="${typing}"]`)?.focus();
+}
+
+async function copyCode(code) {
+  try {
+    await navigator.clipboard.writeText(code);
+    toast('Room code copied.');
+  } catch {
+    toast(`Room code: ${code}`);
+  }
 }
 
 async function shareInvite() {
@@ -317,7 +325,7 @@ function cardScreen() {
   const timer = setInterval(tick, 500);
   onLeave(() => clearInterval(timer));
   setMain(
-    ...title('Your card', 'Only you can see this. Play out loud in your call: take turns giving one-word clues. You vote here when the timer ends.'),
+    ...title('Your card', 'Take turns giving one-word clues. The vote opens when the timer ends.'),
     clock,
     card,
     v.starter ? h('p', { class: 'hint center' }, `${v.starter} starts.`) : null,
@@ -379,8 +387,22 @@ function guessStage() {
   );
 }
 
+// The round whose result has had its drumroll, so a redraw does not start it again.
+let drum = { key: '', until: 0 };
+
 function doneStage() {
   draft.guess = '';
+  const key = `${view.code}-${view.round}`;
+  if (drum.key !== key) {
+    drum = { key, until: Date.now() + 2200 };
+    sfx.drumroll();
+  }
+  const wait = drum.until - Date.now();
+  if (wait > 0) {
+    const timer = setTimeout(render, wait);
+    onLeave(() => clearTimeout(timer));
+    return setMain(h('div', { class: 'drumroll' }, ...title('And the impostor is…'), h('span', { class: 'drum-mask', html: icons.mask })));
+  }
   setMain(
     ...resultScreen({
       ...view.result,

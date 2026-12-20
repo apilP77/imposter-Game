@@ -62,6 +62,7 @@ export function onLeave(fn) {
   pending.push(fn);
 }
 
+let shownName = null;
 export function setMain(...nodes) {
   leaves.forEach((f) => {
     try {
@@ -73,7 +74,12 @@ export function setMain(...nodes) {
   leaves = pending; // cleanup registered while building these nodes now belongs to this screen
   pending = [];
   document.body.classList.remove('holding');
-  document.getElementById('app').replaceChildren(h('section', { class: 'screen' }, ...nodes));
+  const screen = h('section', { class: 'screen' }, ...nodes);
+  // Slide in only for a different screen, not when the same one redraws (a player joined, a name was added).
+  const name = screen.querySelector('h1, .stamp')?.textContent || '';
+  if (name !== shownName) screen.classList.add('enter');
+  shownName = name;
+  document.getElementById('app').replaceChildren(screen);
   window.scrollTo(0, 0);
 }
 
