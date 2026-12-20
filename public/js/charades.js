@@ -256,7 +256,7 @@ function play() {
   document.body.classList.add('charades-play'); // before the screen is drawn, so the word is measured at its real size
   // Same as the Home button in the title bar, which is hidden during a turn.
   const leave = h('button', { class: 'btn small', type: 'button', onclick: () => document.getElementById('homeBtn').click() }, 'Home');
-  setMain(h('div', { class: 'charade-stage' }, h('div', { class: 'charade-head' }, clock, leave), meter, word));
+  setMain(h('div', { class: 'charade-stage' }, meter, h('div', { class: 'charade-box' }, word, clock, leave)));
 }
 
 const scoreboard = () =>
