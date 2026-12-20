@@ -1,7 +1,7 @@
 {
   "name": "Party Circle",
   "short_name": "Party Circle",
-  "description": "Party games to play with friends: Impostor and Spin the Wheel.",
+  "description": "Party games to play with friends: Impostor, Charades and Spin the Wheel.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

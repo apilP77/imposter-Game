@@ -1,6 +1,6 @@
 // Offline mode: one shared phone, no backend. Roles and words exist only in this module's memory.
 import { h, avatar, setMain, onLeave, icons, toast } from './ui.js';
-import { roleTip, cardWord, cardLabel, setRoleBadge, btn, wordOptions, title } from './screens.js';
+import { roleTip, cardWord, cardLabel, setRoleBadge, btn, wordOptions, title, sortable } from './screens.js';
 import { sfx } from './sound.js';
 import { joke, lookAway } from './jokes.js';
 import { CATEGORIES } from './words.js';
@@ -67,7 +67,11 @@ function setupScreen(focusLast = false) {
         : null
     );
     row.player = p;
-    sortable(list, row, grip);
+    sortable(list, row, grip, (order, focus) => {
+      S.players = order;
+      setupScreen();
+      if (focus !== undefined) document.querySelectorAll('.grip')[focus].focus();
+    });
     list.append(row);
   });
   const add = btn('Add player', {
@@ -88,59 +92,6 @@ function setupScreen(focusLast = false) {
     btn('Deal the cards', { kind: 'primary', onclick: begin })
   );
   if (focusLast) inputs[inputs.length - 1].focus();
-}
-
-/** Move a player to position `to` and redraw, keeping focus on their handle. */
-function movePlayer(from, to) {
-  if (to < 0 || to >= S.players.length) return;
-  S.players.splice(to, 0, ...S.players.splice(from, 1));
-  setupScreen();
-  document.querySelectorAll('.grip')[to].focus();
-}
-
-/**
- * Drag a row by its handle (mouse and touch). The dragged row stays put in the page and its neighbours
- * are moved around it, so the finger's pointer events are never lost.
- */
-function sortable(list, row, grip) {
-  grip.addEventListener('keydown', (e) => {
-    const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
-    if (!step) return;
-    e.preventDefault();
-    const i = S.players.indexOf(row.player);
-    movePlayer(i, i + step);
-  });
-  grip.addEventListener('pointerdown', (down) => {
-    if (down.button) return;
-    down.preventDefault();
-    row.classList.add('dragging');
-    const move = (e) => {
-      if (e.pointerId !== down.pointerId) return;
-      const middle = (el) => el.getBoundingClientRect().top + el.offsetHeight / 2;
-      while (row.previousElementSibling && e.clientY < middle(row.previousElementSibling)) row.after(row.previousElementSibling);
-      while (row.nextElementSibling && e.clientY > middle(row.nextElementSibling)) row.before(row.nextElementSibling);
-      // Scroll a long list when the finger reaches the top or bottom of the screen.
-      if (e.clientY < 70) window.scrollBy(0, -12);
-      else if (e.clientY > window.innerHeight - 70) window.scrollBy(0, 12);
-    };
-    const stop = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
-    };
-    const up = (e) => {
-      if (e.pointerId !== down.pointerId) return;
-      stop();
-      const y = window.scrollY;
-      S.players = [...list.children].map((el) => el.player);
-      setupScreen(); // redraw so the numbers and labels match the new order
-      window.scrollTo(0, y);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
-    onLeave(stop);
-  });
 }
 
 function begin() {

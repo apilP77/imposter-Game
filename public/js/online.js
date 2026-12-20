@@ -1,7 +1,7 @@
 // Online mode client. It only ever receives its own card from the server.
 // After the cards are dealt there is nothing else to do in the app: the group plays out loud in their voice call.
 import { h, setMain, onLeave, toast, icons } from './ui.js';
-import { roleTip, cardWord, cardLabel, choiceChips, voteScreen, guessScreen, resultScreen, setRoleBadge, btn, wordOptions, title, notice, playerRow } from './screens.js';
+import { roleTip, cardWord, cardLabel, choiceChips, voteScreen, guessScreen, resultScreen, setRoleBadge, btn, wordOptions, title, notice, playerRow, menu } from './screens.js';
 import { sfx } from './sound.js';
 import { joke } from './jokes.js';
 import { CATEGORIES } from './words.js';
@@ -212,9 +212,24 @@ function entryScreen() {
   ];
 }
 
+// Which drop-downs are open, kept while the screen redraws.
+const panels = { open: {} };
+
+/** The less used buttons, tucked into one drop-down so a game screen stays clean. */
+const moreMenu = (...buttons) => menu('more', panels, 'More options', '', ...buttons);
+
+function talkingTime() {
+  const el = menu('time', panels, 'Talking time', `${opts.minutes} minutes`,
+    h('p', { class: 'hint' }, 'How long to talk before the vote opens.'),
+    choiceChips([[2, '2 minutes'], [3, '3 minutes'], [5, '5 minutes']], opts.minutes, (m) => ((opts.minutes = m), el.setValue(`${m} minutes`))));
+  return el;
+}
+
 function lobbyScreen() {
   const v = view;
   const here = v.players.filter((p) => p.connected).length;
+  // The lobby redraws when someone joins: keep the host's cursor where it was.
+  const typing = document.activeElement?.matches?.('#app input') ? document.activeElement.getAttribute('aria-label') : null;
   setMain(
     ...title('Room code', 'Friends enter this code to join. Rooms close after 3 hours.'),
     h('div', { class: 'code', 'aria-label': 'Room code ' + v.code.split('').join(' ') }, v.code.split('').map((ch) => h('span', null, ch))),
@@ -223,9 +238,7 @@ function lobbyScreen() {
     h('p', { class: 'hint center' }, `${here} of ${MIN_PLAYERS}+ players joined`),
     v.isHost
       ? [
-          h('h3', null, 'Talking time before the vote'),
-          choiceChips([[2, '2 minutes'], [3, '3 minutes'], [5, '5 minutes']], opts.minutes, (m) => (opts.minutes = m)),
-          wordOptions(opts),
+          h('div', { class: 'stack' }, talkingTime(), wordOptions(opts)),
           btn(here < MIN_PLAYERS ? `Need ${MIN_PLAYERS - here} more player${MIN_PLAYERS - here === 1 ? '' : 's'}` : 'Deal the cards', {
             kind: 'primary',
             disabled: here < MIN_PLAYERS,
@@ -235,6 +248,7 @@ function lobbyScreen() {
       : notice('Waiting for the host to deal the cards.'),
     btn('Leave room', { onclick: leaveRoom })
   );
+  if (typing) document.querySelector(`#app input[aria-label="${typing}"]`)?.focus();
 }
 
 async function shareInvite() {
@@ -308,9 +322,8 @@ function cardScreen() {
     v.starter ? h('p', { class: 'hint center' }, `${v.starter} starts.`) : null,
     h('div', { class: 'jokecard' }, h('span', { class: 'wlabel' }, 'While you play'), h('p', null, jokeText)),
     v.isHost
-      ? [btn('Vote now', { kind: 'primary', onclick: () => send('callvote') }), ...hostButtons()]
-      : null,
-    btn('Leave room', { onclick: leaveRoom })
+      ? [btn('Vote now', { kind: 'primary', onclick: () => send('callvote') }), moreMenu(...hostButtons(), btn('Leave room', { onclick: leaveRoom }))]
+      : btn('Leave room', { onclick: leaveRoom })
   );
 }
 
@@ -339,8 +352,9 @@ function voteStage() {
           }),
           count,
         ]),
-    v.isHost ? [btn('Count the votes now', { onclick: () => send('count') }), ...hostButtons()] : null,
-    btn('Leave room', { onclick: leaveRoom })
+    v.isHost
+      ? [btn('Count the votes now', { onclick: () => send('count') }), moreMenu(...hostButtons(), btn('Leave room', { onclick: leaveRoom }))]
+      : btn('Leave room', { onclick: leaveRoom })
   );
 }
 
@@ -356,8 +370,9 @@ function guessStage() {
           onSubmit: (text) => send('guess', { text }),
         })
       : [...title('The impostor was caught'), notice('Waiting for their one guess at the secret word.')]),
-    v.isHost ? [btn('Skip the guess', { onclick: () => send('guess', { skip: true }) }), ...hostButtons()] : null,
-    btn('Leave room', { onclick: leaveRoom })
+    v.isHost
+      ? [btn('Skip the guess', { onclick: () => send('guess', { skip: true }) }), moreMenu(...hostButtons(), btn('Leave room', { onclick: leaveRoom }))]
+      : btn('Leave room', { onclick: leaveRoom })
   );
 }
 

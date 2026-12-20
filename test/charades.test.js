@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { drawWord, screenTilt, tiltReader, ranking } from '../public/js/charades-logic.js';
+
+test('no word comes back until all have been played, and never twice in a row', () => {
+  const words = ['a', 'b', 'c', 'd', 'e'];
+  let used = [];
+  const seen = [];
+  for (let i = 0; i < words.length * 20; i++) {
+    const r = drawWord(words, used);
+    used = r.used;
+    assert.notEqual(r.word, seen.at(-1));
+    seen.push(r.word);
+    assert.ok(used.length <= words.length);
+  }
+  for (let i = 0; i < seen.length; i += words.length) assert.equal(new Set(seen.slice(i, i + words.length)).size, words.length);
+});
+
+test('tilting down is got it, tilting up is skip, once per tilt', () => {
+  const read = tiltReader();
+  const at = (beta, gamma) => read(screenTilt(beta, gamma));
+  assert.equal(at(180, 0), null); // picked up face down: nothing counts until it has been upright
+  assert.equal(at(0, 88), null); // sideways on a forehead
+  assert.equal(at(180, 30), 'got'); // screen turned towards the floor
+  assert.equal(at(180, 10), null); // still down
+  assert.equal(at(0, -88), null); // upright again, the other way round
+  assert.equal(at(0, 20), 'skip'); // screen turned towards the ceiling
+  assert.equal(at(90, 0), null); // upright in portrait
+});
+
+test('the scoreboard puts the highest score first and ties share a place', () => {
+  const table = ranking([{ name: 'a', score: 2 }, { name: 'b', score: 5 }, { name: 'c', score: 2 }]);
+  assert.deepEqual(table.map((r) => [r.player.name, r.place]), [['b', 1], ['a', 2], ['c', 2]]);
+});

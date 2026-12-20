@@ -2,10 +2,11 @@ import { h, setMain, icons, toast, heroArt } from './ui.js';
 import { title } from './screens.js';
 import * as offline from './offline.js';
 import { startSpin } from './spin.js';
+import * as charades from './charades.js';
 import { sfx, isMuted, setMuted } from './sound.js';
 import { homeQuip } from './jokes.js';
 
-let mode = null; // 'offline' | 'online' | 'spin' | null
+let mode = null; // 'offline' | 'online' | 'spin' | 'charades' | null
 let online = null; // lazy-loaded so Offline mode needs nothing else
 
 document.getElementById('logo').innerHTML = icons.logo;
@@ -63,6 +64,7 @@ document.getElementById('howClose').addEventListener('click', () => how.close())
 how.addEventListener('click', (e) => e.target === how && how.close());
 
 function busy() {
+  if (mode === 'charades') return charades.inProgress;
   return mode === 'offline' ? offline.inProgress : mode === 'online' && online?.inProgress();
 }
 
@@ -85,6 +87,11 @@ function home(force = false) {
       'div',
       { class: 'stack' },
       choice(icons.mask, 'Impostor', 'One player has a different word. Find them. Online or offline.', impostorMenu),
+      choice(icons.phone, 'Charades', 'Phone on your forehead. Friends act, you guess before time runs out.', () => {
+        mode = 'charades';
+        keepAwake();
+        charades.startCharades();
+      }),
       choice(icons.wheel, 'Spin the Wheel', 'Add names, spin, and whoever it lands on picks Truth or Dare.', () => {
         mode = 'spin';
         keepAwake();

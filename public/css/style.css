@@ -148,6 +148,23 @@ p { margin: 0; }
 .input::placeholder { color: var(--muted); }
 .code-input { text-align: center; font: 800 1.6rem var(--display); letter-spacing: 0.3em; text-transform: uppercase; }
 .timer { font: 800 1.3rem var(--display); font-variant-numeric: tabular-nums; }
+.charade-meter { height: 14px; background: var(--card); border: 3px solid var(--line); border-radius: 999px; overflow: hidden; }
+.charade-meter i { display: block; height: 100%; width: 100%; background: var(--gold); transition: width 0.2s linear; }
+.charade-meter.low i { background: var(--red); }
+.charade-word { background: var(--card); border: 3px solid var(--line); border-radius: 18px; box-shadow: 0 5px 0 var(--shadow); padding: 12px; min-height: 38vh; display: grid; place-items: center; text-align: center; font: 800 clamp(2.6rem, 13vmin, 5rem) var(--display); overflow-wrap: anywhere; }
+.charade-word.got, .charade-word.skipped { color: #fffaf0; }
+@media (prefers-reduced-motion: no-preference) { .charade-word.pop { animation: charade-pop 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.4); } }
+@keyframes charade-pop { from { transform: scale(0.82) rotate(-2deg); opacity: 0.2; } to { transform: none; opacity: 1; } }
+.charade-word.got { background: var(--green); }
+.charade-word.skipped { background: var(--red); }
+body.charades-play .top, body.charades-play .foot { display: none; }
+@media (orientation: landscape) and (max-height: 600px) {
+  body.charades-play .shell { max-width: 100%; }
+  body.charades-play .charade-word { min-height: 42vh; font-size: clamp(3rem, 16vmin, 6rem); }
+  body.charades-play .charade-buttons .btn { min-height: 56px; }
+}
+.charade-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.charade-buttons .btn { min-height: 84px; font-size: 1.3rem; }
 .name-row { display: flex; align-items: center; gap: 10px; }
 .name-row .input { min-width: 0; }
 .grip { flex: none; width: 32px; height: 48px; padding: 4px; border: 0; background: none; color: var(--muted); cursor: grab; touch-action: none; }
@@ -629,20 +646,38 @@ body::after { animation: drift 20s ease-in-out infinite alternate-reverse; }
 .holdcard.big .tip { font-size: 0.9rem; line-height: 1.35; }
 @media (orientation: portrait) and (max-height: 700px) { body.holding .holdcard.big .tip { display: none; } }
 
-/* Flip animation: one slow, clean 3D turn; the card lifts off the table and its shadow follows */
-.holdcard.big { perspective: 1400px; }
-.holdcard.big .flip { transition: transform 0.75s cubic-bezier(0.45, 0.05, 0.2, 1); }
+/* Flip animation: a springy turn. The card dips under the finger, swings up off the table, goes a little past
+   flat and settles back. Letting go turns it back quickly, with no bounce. */
+.holdcard.big { perspective: 1200px; }
+.holdcard.big .flip { transition: transform 0.38s cubic-bezier(0.4, 0, 0.2, 1); will-change: transform; }
+.holdcard.big .face { -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.holdcard.big .flip.turn {
+  transition-duration: 0.72s;
+  transition-timing-function: cubic-bezier(0.3, 1.3, 0.4, 1); /* for browsers without linear() */
+  transition-timing-function: linear(0, 0.02, 0.09, 0.2, 0.35, 0.52, 0.68, 0.81, 0.92, 0.99, 1.036, 1.052, 1.047, 1.032, 1.016, 1.004, 0.997, 0.996, 0.998, 1);
+}
 .holdcard.big::after { content: ''; position: absolute; left: 8%; right: 8%; bottom: -8px; height: 18px; z-index: -1; border-radius: 50%; background: rgba(0, 0, 0, 0.45); filter: blur(9px); opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {
-  .holdcard.big .flip.turn { animation: card-lift 0.75s ease-in-out; }
-  .holdcard.big:has(.flip.turn)::after { animation: card-shadow 0.75s ease-in-out; }
+  .holdcard.big .flip.turn { animation: card-lift 0.72s cubic-bezier(0.33, 0, 0.3, 1); }
+  .holdcard.big:has(.flip.turn)::after { animation: card-shadow 0.72s ease-in-out; }
+  /* the word and role rise in as the face comes round */
+  .holdcard.big .flip.turn .face.front > * { animation: card-rise 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.25) both; animation-delay: 0.3s; }
+  .holdcard.big .flip.turn .face.front > .word { animation-delay: 0.36s; }
+  .holdcard.big .flip.turn .face.front > .tip { animation-delay: 0.42s; }
 }
-@keyframes card-lift { 0%, 100% { translate: 0 0; scale: 1; } 50% { translate: 0 -12px; scale: 1.05; } }
-@keyframes card-shadow { 0%, 100% { opacity: 0; transform: none; } 50% { opacity: 1; transform: translateY(10px) scaleX(0.7); } }
+@keyframes card-lift {
+  0% { translate: 0 0; scale: 1; }
+  12% { translate: 0 3px; scale: 0.965; }
+  45% { translate: 0 -18px; scale: 1.07; }
+  76% { translate: 0 2px; scale: 0.988; }
+  100% { translate: 0 0; scale: 1; }
+}
+@keyframes card-shadow { 0%, 100% { opacity: 0; transform: none; } 45% { opacity: 1; transform: translateY(12px) scaleX(0.68); } }
+@keyframes card-rise { from { opacity: 0; translate: 0 10px; scale: 0.9; } to { opacity: 1; translate: 0 0; scale: 1; } }
 
-/* White glaze sweeping across the card as it turns over */
+/* White glaze sweeping across the card as it settles */
 @media (prefers-reduced-motion: no-preference) {
   .flip.turn .face.front { overflow: hidden; }
-  .flip.turn .face.front::after { content: ''; position: absolute; top: -20%; bottom: -20%; left: 0; width: 55%; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2) 30%, rgba(255, 255, 255, 0.7) 50%, rgba(255, 255, 255, 0.2) 70%, transparent); transform: translateX(-160%) skewX(-18deg); animation: card-glaze 0.8s ease-in-out 0.35s forwards; }
+  .flip.turn .face.front::after { content: ''; position: absolute; top: -20%; bottom: -20%; left: 0; width: 55%; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14) 30%, rgba(255, 255, 255, 0.5) 50%, rgba(255, 255, 255, 0.14) 70%, transparent); transform: translateX(-160%) skewX(-18deg); animation: card-glaze 0.75s cubic-bezier(0.4, 0, 0.2, 1) 0.42s forwards; }
 }
 @keyframes card-glaze { to { transform: translateX(320%) skewX(-18deg); } }

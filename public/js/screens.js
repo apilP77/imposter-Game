@@ -1,5 +1,5 @@
 // Screens shared by offline and online mode.
-import { h, avatar, toast, icons, COLORS } from './ui.js';
+import { h, avatar, toast, icons, onLeave, COLORS } from './ui.js';
 import { GUESS_MAX, WORD_MAX, MAX_CUSTOM, sanitizeText } from './core.js';
 import { CATEGORIES, CUSTOM_ID } from './words.js';
 import { sfx } from './sound.js';
@@ -200,7 +200,7 @@ export function choiceChips(options, current, onPick) {
 }
 
 /** A collapsible menu row: title on the left, current choice on the right. */
-function menu(id, o, label, summary, ...content) {
+export function menu(id, o, label, summary, ...content) {
   const value = h('span', { class: 'menu-value' }, summary);
   const el = h('details', { class: 'menu' }, h('summary', null, h('span', { class: 'menu-title' }, label), value), h('div', { class: 'menu-body' }, ...content));
   el.open = !!o.open[id];
@@ -217,6 +217,7 @@ function menu(id, o, label, summary, ...content) {
  */
 export function wordOptions(o) {
   o.open ||= {};
+  o.draft ||= ['', '']; // half-typed word and hint survive a redraw
   const root = h('div', { class: 'stack' });
   const draw = () => {
     const catChips = CATEGORIES.map((c) => ({ id: c.id, name: c.name }));
@@ -241,6 +242,10 @@ export function wordOptions(o) {
 
     const a = h('input', { class: 'input', type: 'text', maxlength: String(WORD_MAX), placeholder: 'Secret word', 'aria-label': 'Your secret word', autocomplete: 'off' });
     const b = h('input', { class: 'input', type: 'text', maxlength: String(WORD_MAX), placeholder: 'Hint for the impostor', 'aria-label': 'Hint for the impostor', autocomplete: 'off' });
+    [a, b].forEach((el, i) => {
+      el.value = o.draft[i];
+      el.addEventListener('input', () => (o.draft[i] = el.value));
+    });
     const add = btn('Add this word', {
       onclick: () => {
         const x = sanitizeText(a.value, WORD_MAX);
@@ -248,6 +253,7 @@ export function wordOptions(o) {
         if (!x || !y || x.toLowerCase() === y.toLowerCase()) return toast('Type a word and a different hint.');
         if (o.custom.length >= MAX_CUSTOM) return toast(`You can add up to ${MAX_CUSTOM} words.`);
         o.custom.push([x, y]);
+        o.draft = ['', ''];
         o.cats.add(CUSTOM_ID);
         draw();
       },
@@ -276,4 +282,54 @@ export function wordOptions(o) {
   };
   draw();
   return root;
+}
+
+/**
+ * Drag a player row by its handle (mouse, touch or arrow keys). The dragged row stays put in the page and its
+ * neighbours are moved around it, so the finger's pointer events are never lost. Each row needs `row.player`.
+ * onOrder(players, focusIndex) gets the new order; focusIndex is set after a keyboard move.
+ */
+export function sortable(list, row, grip, onOrder) {
+  const players = () => [...list.children].map((el) => el.player);
+  grip.addEventListener('keydown', (e) => {
+    const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const order = players();
+    const from = order.indexOf(row.player);
+    const to = from + step;
+    if (to < 0 || to >= order.length) return;
+    order.splice(to, 0, ...order.splice(from, 1));
+    onOrder(order, to);
+  });
+  grip.addEventListener('pointerdown', (down) => {
+    if (down.button) return;
+    down.preventDefault();
+    row.classList.add('dragging');
+    const move = (e) => {
+      if (e.pointerId !== down.pointerId) return;
+      const middle = (el) => el.getBoundingClientRect().top + el.offsetHeight / 2;
+      while (row.previousElementSibling && e.clientY < middle(row.previousElementSibling)) row.after(row.previousElementSibling);
+      while (row.nextElementSibling && e.clientY > middle(row.nextElementSibling)) row.before(row.nextElementSibling);
+      // Scroll a long list when the finger reaches the top or bottom of the screen.
+      if (e.clientY < 70) window.scrollBy(0, -12);
+      else if (e.clientY > window.innerHeight - 70) window.scrollBy(0, 12);
+    };
+    const stop = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+    };
+    const up = (e) => {
+      if (e.pointerId !== down.pointerId) return;
+      stop();
+      const y = window.scrollY;
+      onOrder(players()); // redraw so the numbers and labels match the new order
+      window.scrollTo(0, y);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    onLeave(stop);
+  });
 }
