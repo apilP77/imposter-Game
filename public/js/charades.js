@@ -140,13 +140,18 @@ async function askForTilt() {
   }
 }
 
+// Hides the browser's bars during a turn where the phone allows it (iPhones do not).
+function goFullScreen() {
+  document.documentElement.requestFullscreen?.().catch(() => {});
+}
+
 function readyScreen() {
   inProgress = started();
   const name = current().name;
   setMain(
     ...title(`${name}'s turn`, `Round ${round()}. ${name}, hold the phone sideways on your forehead, screen facing your friends.`),
-    h('p', { class: 'hint' }, 'Tilt the phone down when you get it, up to skip. Come back upright between words. Friends can tap Skip. On a computer, use the down and up arrow keys.'),
-    btn('Start', { kind: 'primary', onclick: () => (sfx.tap(), askForTilt(), play()) }),
+    h('p', { class: 'hint' }, 'Tilt the phone down when you get it, up to skip. Come back upright between words. On a computer, use the down and up arrow keys.'),
+    btn('Start', { kind: 'primary', onclick: () => (sfx.tap(), askForTilt(), goFullScreen(), play()) }),
     btn('Change players or settings', { onclick: () => setupScreen() })
   );
 }
@@ -199,7 +204,6 @@ function play() {
   };
   const markGot = () => answer(got, sfx.lock, 'got', 'Got it!');
   const markSkip = () => answer(skipped, sfx.flipDown, 'skipped', 'Skipped');
-  const skip = btn('Skip', { disabled: true, onclick: markSkip });
 
   const read = tiltReader();
   const onTilt = (e) => {
@@ -230,7 +234,6 @@ function play() {
     if (!endsAt) {
       if (now < startsAt) return (word.textContent = String(Math.ceil((startsAt - now) / 1000)));
       endsAt = now + S.seconds * 1000;
-      skip.disabled = false;
       nextWord();
     }
     const left = Math.ceil((endsAt - now) / 1000);
@@ -248,9 +251,12 @@ function play() {
     window.removeEventListener('keydown', onKey);
     window.removeEventListener('resize', refit);
     document.body.classList.remove('charades-play');
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   });
   document.body.classList.add('charades-play'); // before the screen is drawn, so the word is measured at its real size
-  setMain(h('div', { class: 'charade-stage' }, clock, meter, word, skip));
+  // Same as the Home button in the title bar, which is hidden during a turn.
+  const leave = h('button', { class: 'btn small', type: 'button', onclick: () => document.getElementById('homeBtn').click() }, 'Home');
+  setMain(h('div', { class: 'charade-stage' }, h('div', { class: 'charade-head' }, clock, leave), meter, word));
 }
 
 const scoreboard = () =>

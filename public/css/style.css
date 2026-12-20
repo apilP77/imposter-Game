@@ -165,8 +165,10 @@ body.charades-play .screen { animation: none; } /* a moving parent would break t
   padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
 }
 .charade-stage > * { flex: none; }
-.charade-stage .charade-word { flex: 1; min-height: 0; overflow: hidden; overflow-wrap: normal; font-size: clamp(3rem, 16vmin, 6rem); }
-.charade-stage .btn { align-self: center; width: min(100%, 360px); min-height: 64px; font-size: 1.3rem; }
+.charade-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+.charade-head .timer { grid-column: 2; }
+.charade-head .btn { grid-column: 3; justify-self: end; }
+.charade-stage .charade-word { flex: 1; min-height: 0; overflow: hidden; overflow-wrap: normal; font-size: clamp(3.4rem, 24vmin, 9rem); }
 /* Phone upright (or rotation locked): turn the whole stage sideways. A real landscape screen is left alone. */
 @media (orientation: portrait) {
   .charade-stage {
