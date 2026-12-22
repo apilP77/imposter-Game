@@ -4,6 +4,7 @@ import * as offline from './offline.js';
 import { startSpin } from './spin.js';
 import * as charades from './charades.js';
 import { sfx, isMuted, setMuted } from './sound.js';
+import { THEME_KEY, loadTheme, nextTheme, themeLabel, applyTheme } from './theme.js';
 import { homeQuip } from './jokes.js';
 
 let mode = null; // 'offline' | 'online' | 'spin' | 'charades' | null
@@ -20,6 +21,19 @@ const showSound = () => {
 };
 soundBtn.addEventListener('click', () => (setMuted(!isMuted()), showSound()));
 showSound();
+
+/* ---- light, dark or follow the phone ---- */
+const themeBtn = document.getElementById('themeBtn');
+let theme = 'auto';
+try {
+  theme = loadTheme(localStorage.getItem(THEME_KEY));
+} catch {
+  /* storage blocked: follow the phone */
+}
+const showTheme = () => (themeBtn.textContent = themeLabel(theme));
+themeBtn.addEventListener('click', () => (applyTheme((theme = nextTheme(theme))), showTheme()));
+applyTheme(theme, false);
+showTheme();
 
 /* ---- install to home screen ---- */
 let installEvent = null;

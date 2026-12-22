@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f6ecd2" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#46301f" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f6ecd2" media="(prefers-color-scheme: light)" data-for="light">
+  <meta name="theme-color" content="#46301f" media="(prefers-color-scheme: dark)" data-for="dark">
   <meta name="referrer" content="no-referrer">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,6 +16,7 @@
   <title>Party Circle</title>
   <link rel="preload" href="fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/nunito-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="js/theme-boot.js"></script>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -30,6 +31,7 @@
     <main id="app"></main>
     <footer class="foot">
       <button class="linkbtn" id="soundBtn" type="button" aria-pressed="true">Sound: on</button>
+      <button class="linkbtn" id="themeBtn" type="button">Theme: Auto</button>
       <button class="linkbtn" id="installBtn" type="button" hidden>Install app</button>
     </footer>
   </div>

@@ -238,7 +238,6 @@ function holdScreen(i) {
     )
   );
   document.body.classList.add('holding');
-  document.querySelector('#app .screen').classList.remove('enter'); // cards change at once, no slide
 }
 
 /* ---------- done: the group plays, votes and guesses out loud ---------- */

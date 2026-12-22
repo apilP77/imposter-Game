@@ -35,7 +35,8 @@ export function setRoleBadge(el, role) {
 export function fitWord(el) {
   el.style.fontSize = '';
   let size = parseFloat(getComputedStyle(el).fontSize);
-  while (el.scrollWidth > el.clientWidth && size > 18) el.style.fontSize = `${(size -= 2)}px`;
+  const over = () => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1;
+  for (let i = 0; i < 24 && over() && size > 18; i++) el.style.fontSize = `${(size = Math.max(18, size * 0.9))}px`;
 }
 
 /** The categories picked last time on this phone. Anything missing or broken means all of them. */

@@ -4,11 +4,11 @@ import { btn, title, choiceChips, playerRow, menu, sortable, fitWord } from './s
 import { confetti } from './confetti.js';
 import { sanitizeText, NAME_MAX } from './core.js';
 import { sfx } from './sound.js';
-import { CATEGORIES } from './words.js';
+import { CHARADE_CATEGORIES as CATEGORIES } from './charade-words.js';
 import { drawWord, screenTilt, tiltReader, ranking } from './charades-logic.js';
 
 // Categories that are fun to act out are on to begin with.
-const ACTABLE = ['animals', 'jobs', 'sports', 'movies', 'home', 'life', 'transport', 'food'];
+const ACTABLE = ['animals', 'actions', 'movies', 'jobs', 'sports', 'food', 'objects', 'places', 'situations'];
 const MIN = 2;
 const MAX = 12;
 const newPlayer = (color) => ({ name: '', color, score: 0, turns: 0 });
@@ -160,7 +160,7 @@ function readyScreen() {
 
 function play() {
   inProgress = true;
-  const words = [...new Set(CATEGORIES.filter((c) => S.cats.has(c.id)).flatMap((c) => c.pairs.map((p) => p[0])))];
+  const words = [...new Set(CATEGORIES.filter((c) => S.cats.has(c.id)).flatMap((c) => c.words))];
   const got = [];
   const skipped = [];
   let current = '';

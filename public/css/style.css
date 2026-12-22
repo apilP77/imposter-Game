@@ -21,7 +21,7 @@
   --body: 'Nunito', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --bg: #1b120b;
     --stripe: #22170f;
     --panel: #46301f;
@@ -33,6 +33,10 @@
     --red: #c4442f;
     --green: #3f8a50;
   }
+}
+:root[data-theme='dark'] {
+  --bg: #1b120b; --stripe: #22170f; --panel: #46301f; --card: #5d4128; --ink: #fff3d6; --line: #0d0703; --shadow: #0d0703;
+  --muted: #e0cba6; --red: #c4442f; --green: #3f8a50;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -334,7 +338,8 @@ h2.section { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.1e
 
 /* ---- visual effects ---- */
 .shell { background-image: radial-gradient(circle, rgba(43, 26, 16, 0.07) 0 1.5px, transparent 1.5px); background-size: 16px 16px; }
-@media (prefers-color-scheme: dark) { .shell { background-image: radial-gradient(circle, rgba(255, 243, 214, 0.05) 0 1.5px, transparent 1.5px); } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .shell { background-image: radial-gradient(circle, rgba(255, 243, 214, 0.05) 0 1.5px, transparent 1.5px); } }
+:root[data-theme='dark'] .shell { background-image: radial-gradient(circle, rgba(255, 243, 214, 0.05) 0 1.5px, transparent 1.5px); }
 .hero-logo { position: relative; isolation: isolate; animation: bob 3s ease-in-out infinite; }
 .hero-logo::before, .hero-logo::after { content: ''; position: absolute; inset: 0; z-index: -1; border: 3px solid var(--line); border-radius: 16px; box-shadow: 0 5px 0 var(--shadow); }
 .hero-logo::before { background: var(--card); transform: rotate(16deg) translateX(14px); }
@@ -406,7 +411,8 @@ h3 { font-family: var(--display); margin: 4px 0 0; }
 
 .holdside .eyebrow, .center .eyebrow { display: block; }
 .holdside .eyebrow::before { display: none; }
-@media (prefers-color-scheme: dark) { .row.vote::before { opacity: 0.32; } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .row.vote::before { opacity: 0.32; } }
+:root[data-theme='dark'] .row.vote::before { opacity: 0.32; }
 
 /* ---- big, roomy cards with a clear role ---- */
 .holdwrap { gap: 28px; }
@@ -513,7 +519,8 @@ h1 { text-shadow: 0 2px 0 rgba(227, 167, 47, 0.45); }
 .code span:nth-child(even) { transform: rotate(3deg); }
 
 .face.front { background-image: radial-gradient(circle, rgba(43, 26, 16, 0.06) 0 1.5px, transparent 1.5px); background-size: 14px 14px; }
-@media (prefers-color-scheme: dark) { .face.front { background-image: radial-gradient(circle, rgba(255, 243, 214, 0.06) 0 1.5px, transparent 1.5px); } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .face.front { background-image: radial-gradient(circle, rgba(255, 243, 214, 0.06) 0 1.5px, transparent 1.5px); } }
+:root[data-theme='dark'] .face.front { background-image: radial-gradient(circle, rgba(255, 243, 214, 0.06) 0 1.5px, transparent 1.5px); }
 
 body::before { animation: drift 16s ease-in-out infinite alternate; }
 body::after { animation: drift 20s ease-in-out infinite alternate-reverse; }
@@ -743,3 +750,12 @@ button.code { width: 100%; padding: 0; background: none; border: 0; color: inher
 @media (prefers-reduced-motion: no-preference) { .drum-mask { animation: drum-shake 0.18s linear infinite alternate; } }
 @keyframes drum-shake { from { transform: rotate(-6deg); } to { transform: rotate(6deg) scale(1.06); } }
 .spin-result { scroll-margin-bottom: 20px; }
+
+/* ---- smoothness ---- */
+html { touch-action: manipulation; } /* no double-tap zoom delay on taps */
+/* Entrance animations play once, when a screen first appears. A redraw of the same screen (a player joined,
+   a vote came in) must not replay them, or the page jumps. */
+.screen:not(.enter) :is(.choice, .holdcard, .list > .row, .stamp, .reveal, .wcard, .row.vote) { animation: none !important; }
+.screen:not(.enter) .row.vote::before { animation: none !important; }
+body.holding .screen.enter { animation: none; } /* the offline cards deal in by themselves, no slide */
+.foot { flex-wrap: wrap; }

@@ -96,3 +96,15 @@ test('tally finds ties', () => {
   assert.deepEqual(tally({ a: 'x', b: 'y', c: 'x' }, ['x', 'y']).top, ['x']);
   assert.deepEqual(tally({ a: 'x', b: 'y' }, ['x', 'y']).top, ['x', 'y']);
 });
+
+test('content: 45+ words per category and no secret word in two categories', () => {
+  const seen = new Map();
+  for (const c of CATEGORIES.filter((k) => k.id !== 'daily')) {
+    assert.ok(c.pairs.length >= 45, `${c.id} has ${c.pairs.length}`);
+    for (const [word] of c.pairs) {
+      const key = word.toLowerCase();
+      assert.ok(!seen.has(key), `${word} is in both ${seen.get(key)} and ${c.id}`);
+      seen.set(key, c.id);
+    }
+  }
+});
