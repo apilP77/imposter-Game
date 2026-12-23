@@ -59,3 +59,9 @@ test('charades: a long game, saved and reloaded between turns, repeats nothing u
   assert.equal(shown.length, 360);
   assert.equal(new Set(shown).size, 360); // 360 turns' worth of words, not one repeated
 });
+
+test('every charades word is two words at most, so it is quick to read', async () => {
+  const { CHARADE_CATEGORIES } = await import('../public/js/charade-words.js');
+  const long = CHARADE_CATEGORIES.flatMap((c) => c.words).filter((w) => w.split(' ').length > 2);
+  assert.deepEqual(long, []);
+});

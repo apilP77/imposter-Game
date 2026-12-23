@@ -261,7 +261,6 @@ body.charades-play .screen { animation: none; } /* a moving parent would break t
 dialog { width: min(92vw, 520px); max-height: 88vh; overflow: auto; padding: 20px; background: var(--panel); color: var(--ink); border: 3px solid var(--line); border-radius: 20px; box-shadow: 0 4px 0 var(--shadow); }
 dialog::backdrop { background: rgba(20, 10, 4, 0.7); }
 dialog > * + * { margin-top: 14px; }
-.steps { padding-left: 22px; display: flex; flex-direction: column; gap: 8px; }
 
 @keyframes screen-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.025); } }
@@ -759,3 +758,45 @@ html { touch-action: manipulation; } /* no double-tap zoom delay on taps */
 .screen:not(.enter) .row.vote::before { animation: none !important; }
 body.holding .screen.enter { animation: none; } /* the offline cards deal in by themselves, no slide */
 .foot { flex-wrap: wrap; }
+.drumroll.small { min-height: 0; padding: 14px 0; gap: 12px; }
+.drumroll.small .drum-mask { width: 72px; height: 72px; }
+.who-name { font-size: clamp(2.2rem, 12vw, 3.4rem); overflow-wrap: anywhere; line-height: 1.05; }
+/* The result: one calm card filling the panel; impostor on top, secret word and hint side by side below */
+.phone-wrap { display: flex; justify-content: center; }
+.phone-card { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; width: 100%; height: auto; padding: 54px 18px 28px; text-align: center; overflow: hidden; background: radial-gradient(circle at 50% 38%, rgba(227, 167, 47, 0.16), transparent 62%), repeating-linear-gradient(45deg, rgba(227, 167, 47, 0.06) 0 2px, transparent 2px 14px), repeating-linear-gradient(-45deg, rgba(227, 167, 47, 0.06) 0 2px, transparent 2px 14px), var(--card); color: var(--ink); border: 4px solid var(--line); border-radius: 22px; box-shadow: 0 6px 0 var(--shadow), inset 0 0 0 6px var(--card), inset 0 0 0 8px var(--line); }
+body.holding .phone-wrap { flex: 1 1 auto; min-height: 0; }
+body.holding .phone-card { height: 100%; }
+.phone-card::before, .phone-card::after { content: ''; position: absolute; width: 14px; height: 14px; background: var(--gold); border: 3px solid var(--line); transform: rotate(45deg); }
+.phone-card::before { top: 20px; left: 20px; }
+.phone-card::after { top: 20px; right: 20px; }
+body.holding .phone-card { min-height: 380px; }
+.phone-ribbon { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 5px 16px; font: 800 0.74rem var(--display); letter-spacing: 0.18em; text-transform: uppercase; color: var(--line); background: var(--gold); border: 2px solid var(--line); border-radius: 99px; box-shadow: 0 3px 0 var(--shadow); }
+.phone-mid { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.av-ring { position: relative; padding: 6px; border-radius: 50%; border: 3px dashed var(--gold); box-shadow: 0 0 0 6px rgba(227, 167, 47, 0.14); }
+.av-badge { position: absolute; right: -8px; bottom: -4px; display: grid; place-items: center; width: 34px; height: 34px; padding: 5px; background: var(--gold); color: var(--line); border: 3px solid var(--line); border-radius: 50%; box-shadow: 0 3px 0 var(--shadow); }
+.av-badge svg { width: 100%; height: 100%; }
+.orn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 70%; margin-top: 2px; }
+.orn i { flex: 1; height: 3px; border-radius: 2px; background: var(--gold); opacity: 0.7; }
+.orn b { width: 11px; height: 11px; background: var(--gold); border: 2px solid var(--line); transform: rotate(45deg); }
+body.holding .screen.lowered { justify-content: center; gap: 18px; }
+body.holding .screen.lowered > .btn { margin-top: 10px; }
+.phone-notch { display: none; position: absolute; top: 18px; left: 50%; width: 64px; height: 8px; transform: translateX(-50%); border-radius: 99px; background: var(--line); opacity: 0.85; }
+.phone-card .who-name { font-size: clamp(2rem, 9vw, 3rem); line-height: 1.05; overflow-wrap: anywhere; }
+.phone-card .av.big { width: 104px; height: 104px; font-size: 3rem; box-shadow: 0 5px 0 var(--shadow); }
+.phone-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
+.phone-fact { min-height: 96px; display: flex; flex-direction: column; justify-content: center; gap: 4px; min-height: 84px; padding: 12px 8px; border: 3px solid var(--line); border-radius: 16px; background: rgba(255, 255, 255, 0.06); box-shadow: 0 3px 0 var(--shadow); }
+.phone-fact.good { border-top: 8px solid var(--green); }
+.phone-fact.bad { border-top: 8px solid var(--red); }
+.phone-fact .wword { font: 800 1.35rem var(--display); overflow-wrap: anywhere; }
+
+/* the result builds up: avatar pops, name and tiles rise in one after another */
+@media (prefers-reduced-motion: no-preference) {
+  .phone-card .av-ring { animation: ring-pop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+  .phone-card .who-name { animation: dealin 0.4s 0.15s both; }
+  .phone-card .orn { animation: dealin 0.4s 0.25s both; }
+  .phone-fact.good { animation: dealin 0.4s 0.35s both; }
+  .phone-fact.bad { animation: dealin 0.4s 0.5s both; }
+}
+@keyframes ring-pop { from { opacity: 0; transform: scale(0.4) rotate(-12deg); } to { opacity: 1; transform: none; } }
+
+body.holding .drumroll { flex: 1 1 auto; min-height: 0; }

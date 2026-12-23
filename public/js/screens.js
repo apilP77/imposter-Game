@@ -2,6 +2,8 @@
 import { h, avatar, toast, icons, onLeave, COLORS } from './ui.js';
 import { GUESS_MAX, WORD_MAX, MAX_CUSTOM, sanitizeText } from './core.js';
 import { CATEGORIES, CUSTOM_ID } from './words.js';
+import { LANG_KEY, loadLang, inLang, idsFor, catsFor, mergeCats, nf, SETUP_KEY, parseSetup } from './modes.js';
+import { freshCount } from './core.js';
 import { sfx } from './sound.js';
 import { confetti } from './confetti.js';
 
@@ -53,7 +55,8 @@ export function savedCats() {
 }
 export function saveCats(cats) {
   try {
-    localStorage.setItem(CATS_KEY, JSON.stringify([...cats]));
+    const saved = JSON.parse(localStorage.getItem(CATS_KEY));
+    localStorage.setItem(CATS_KEY, JSON.stringify(mergeCats(Array.isArray(saved) ? saved : [], cats)));
   } catch {
     /* storage blocked */
   }
@@ -243,19 +246,58 @@ export function menu(id, o, label, summary, ...content) {
  * Mutates the shared options object `o`:
  * { cats:Set, noWord:boolean, hideCategory:boolean, custom:[[word,hint]], open:{} }
  */
-export function wordOptions(o) {
+export function wordOptions(o, { used } = {}) {
   o.open ||= {};
   o.draft ||= ['', '']; // half-typed word and hint survive a redraw
+  const fit = (cats) => (o.cats.clear(), cats.forEach((id) => o.cats.add(id)));
+  if (!o.lang) {
+    try {
+      o.lang = loadLang(localStorage.getItem(LANG_KEY));
+    } catch {
+      o.lang = 'standard'; // storage blocked
+    }
+    o.standard = [...catsFor(o.cats, 'standard')].filter((id) => id !== CUSTOM_ID); // kept while Nepali is on
+    fit(o.lang === 'nepali' ? [...idsFor('nepali'), ...(o.cats.has(CUSTOM_ID) ? [CUSTOM_ID] : [])] : catsFor(o.cats, 'standard'));
+  }
+  // Own words and game options are remembered on this phone.
+  let saved = null;
+  try {
+    saved = parseSetup(localStorage.getItem(SETUP_KEY));
+  } catch {
+    /* storage blocked */
+  }
+  if (saved) {
+    Object.assign(o, { noWord: saved.noWord, hideCategory: saved.hideCategory, custom: saved.custom });
+    if (saved.onlyCustom) fit([CUSTOM_ID]);
+    else saved.useCustom ? o.cats.add(CUSTOM_ID) : o.cats.delete(CUSTOM_ID);
+  }
+  const persist = () => {
+    try {
+      const useCustom = o.cats.has(CUSTOM_ID);
+      localStorage.setItem(SETUP_KEY, JSON.stringify({ noWord: o.noWord, hideCategory: o.hideCategory, custom: o.custom, useCustom, onlyCustom: useCustom && o.cats.size === 1 }));
+    } catch {
+      /* storage blocked: kept until the page is closed */
+    }
+  };
   const root = h('div', { class: 'stack' });
   const draw = () => {
-    const catChips = CATEGORIES.map((c) => ({ id: c.id, name: c.name }));
+    const catChips = CATEGORIES.filter((c) => inLang(c, o.lang)).map((c) => ({ id: c.id, name: c.name }));
     if (o.custom.length) catChips.unshift({ id: CUSTOM_ID, name: `Your words (${o.custom.length})` });
     const catSummary = () => (o.cats.size === catChips.length ? `All ${catChips.length}` : `${o.cats.size} of ${catChips.length}`);
+    // Words this phone has not played yet. Only offline keeps a history, so only offline shows it.
+    const fresh = used ? h('p', { class: 'hint' }) : null;
+    const showFresh = () => {
+      if (!fresh) return;
+      const r = freshCount([...o.cats], o.custom, used());
+      fresh.textContent = !r.total ? '' : `${nf(r.total)} words${r.fresh < r.total ? `, ${nf(r.fresh)} not played yet` : ''}`;
+    };
     const optSummary = () => [o.noWord && 'No hint', o.hideCategory && 'No category'].filter(Boolean).join(', ') || 'Standard';
     const chips = catChips.map((c) => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(o.cats.has(c.id)) }, c.name));
     const sync = () => {
       chips.forEach((b, i) => b.setAttribute('aria-pressed', String(o.cats.has(catChips[i].id))));
       catMenu.setValue(catSummary());
+      showFresh();
+      persist();
     };
     chips.forEach((b, i) =>
       b.addEventListener('click', () => {
@@ -283,6 +325,7 @@ export function wordOptions(o) {
         o.custom.push([x, y]);
         o.draft = ['', ''];
         o.cats.add(CUSTOM_ID);
+        persist();
         draw();
       },
     });
@@ -290,6 +333,7 @@ export function wordOptions(o) {
       h('li', { class: 'row' }, h('span', { class: 'grow' }, `${pair[0]} / ${pair[1]}`), h('button', { class: 'btn small icon', type: 'button', 'aria-label': `Remove ${pair[0]} and ${pair[1]}`, onclick: () => {
         o.custom.splice(i, 1);
         if (!o.custom.length) o.cats.delete(CUSTOM_ID);
+        persist();
         draw();
       } }, 'X'))
     );
@@ -299,14 +343,31 @@ export function wordOptions(o) {
       h('div', { class: 'chips' }, chips));
     const optMenu = menu('opts', o, 'Game options', optSummary(),
       h('h3', null, 'The impostor gets'),
-      choiceChips([[false, 'A hint'], [true, 'Nothing (Mr. White)']], o.noWord, (v) => ((o.noWord = v), optMenu.setValue(optSummary()))),
+      choiceChips([[false, 'A hint'], [true, 'Nothing (Mr. White)']], o.noWord, (v) => ((o.noWord = v), persist(), optMenu.setValue(optSummary()))),
       h('h3', null, 'Category on the card'),
-      choiceChips([[false, 'Shown'], [true, 'Hidden']], o.hideCategory, (v) => ((o.hideCategory = v), optMenu.setValue(optSummary()))));
+      choiceChips([[false, 'Shown'], [true, 'Hidden']], o.hideCategory, (v) => ((o.hideCategory = v), persist(), optMenu.setValue(optSummary()))));
     const wordMenu = menu('words', o, 'Your own words', o.custom.length ? `${o.custom.length} word${o.custom.length === 1 ? '' : 's'}` : 'None yet',
       h('p', { class: 'hint' }, 'Add a secret word and a hint, like Samosa and Triangle. They are mixed into the game.'),
       a, b, add,
       mine.length ? h('ul', { class: 'list' }, mine) : null);
-    root.replaceChildren(catMenu, optMenu, wordMenu);
+    // Standard mode and Nepali mode are separate: each has its own categories.
+    const switchMode = (lang) => {
+      if (o.lang === 'standard') o.standard = [...o.cats].filter((id) => id !== CUSTOM_ID);
+      o.lang = lang;
+      // Nepali always plays all of its categories. Standard gets back what was picked before.
+      fit([...(lang === 'nepali' ? idsFor(lang) : o.standard), ...(o.custom.length ? [CUSTOM_ID] : [])]);
+      try {
+        localStorage.setItem(LANG_KEY, lang);
+      } catch {
+        /* storage blocked: the choice lasts until the page is closed */
+      }
+      draw();
+    };
+    const mode = h('div', { class: 'stack' },
+      choiceChips([['standard', 'Standard'], ['nepali', 'Nepali']], o.lang, (v) => v !== o.lang && switchMode(v)),
+      fresh);
+    showFresh();
+    root.replaceChildren(...(o.lang === 'nepali' ? [mode, optMenu, wordMenu] : [mode, catMenu, optMenu, wordMenu]));
   };
   draw();
   return root;

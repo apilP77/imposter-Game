@@ -46,14 +46,7 @@ export function shuffle(items) {
  *  4. speaking order (Fisher-Yates shuffle, or a rotation of the seating order if rotate=true)
  */
 export function setupRound({ count, categoryIds, used = [], rotate = false, noWord = false, custom = [] }) {
-  const pool = [];
-  for (const cat of CATEGORIES) {
-    if (!categoryIds.includes(cat.id)) continue;
-    cat.pairs.forEach((pair) => {
-      pool.push({ key: pairKey(cat.id, pair), pair, category: cat.name });
-    });
-  }
-  if (categoryIds.includes(CUSTOM_ID)) cleanPairs(custom).forEach((pair) => pool.push({ key: pairKey('custom', pair), pair, category: 'Your words' }));
+  const pool = buildPool(categoryIds, custom);
   if (!pool.length) throw new Error('Pick at least one category.');
   const { chosen, history } = drawPair(pool, used);
 
@@ -71,6 +64,25 @@ export function setupRound({ count, categoryIds, used = [], rotate = false, noWo
     order = shuffle(seats);
   }
   return { impostor, order, groupWord, impostorWord, pairKey: chosen.key, category: chosen.category, used: history };
+}
+
+function buildPool(categoryIds, custom) {
+  const pool = [];
+  for (const cat of CATEGORIES) {
+    if (!categoryIds.includes(cat.id)) continue;
+    cat.pairs.forEach((pair) => {
+      pool.push({ key: pairKey(cat.id, pair), pair, category: cat.name });
+    });
+  }
+  if (categoryIds.includes(CUSTOM_ID)) cleanPairs(custom).forEach((pair) => pool.push({ key: pairKey('custom', pair), pair, category: 'Your words' }));
+  return pool;
+}
+
+/** How many of the words in these categories have not been played yet, out of how many there are. */
+export function freshCount(categoryIds, custom, used) {
+  const seen = new Set(used);
+  const pool = buildPool(categoryIds, custom);
+  return { fresh: pool.filter((p) => !seen.has(p.key)).length, total: pool.length };
 }
 
 // Keys are made from the words, so editing the word lists never mixes up a saved history.

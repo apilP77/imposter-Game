@@ -100,7 +100,7 @@ function home(force = false) {
     h(
       'div',
       { class: 'stack' },
-      choice(icons.mask, 'Impostor', 'One player has a different word. Find them. Online or offline.', impostorMenu),
+      choice(icons.mask, 'Impostor', 'One player only gets a hint. Find them. Online or offline.', impostorMenu),
       choice(icons.phone, 'Charades', 'Phone on your forehead. Friends act, you guess before time runs out.', () => {
         mode = 'charades';
         keepAwake();

@@ -1,6 +1,6 @@
 # Impostor
 
-A mobile-first word-deduction party game. Two modes: **Offline** (one shared phone) and **Online** (rooms, everyone on their own phone, voice chat elsewhere). No accounts, no install.
+Party Circle: mobile-first party games (Impostor, Charades, Spin the Wheel). Impostor, a word-deduction game, has two modes: **Offline** (one shared phone) and **Online** (rooms, everyone on their own phone, voice chat elsewhere). No accounts, no install.
 
 ## Files
 
@@ -13,8 +13,12 @@ public/                static site (this alone is a complete Offline game)
   js/online.js         online client (loaded only when you pick Online)
   js/screens.js        speaking / voting / guess / result screens shared by both modes
   js/ui.js             DOM helpers, icons, avatars
+  js/daily.js          today's themed word pack
+  js/modes.js          Standard / Nepali mode
+  js/charades*.js      Charades
+  js/spin*.js          Spin the Wheel
   js/core.js           rules + randomness, shared by browser AND server
-  js/words.js          5 categories, 16-18 word pairs each
+  js/words.js          word and hint lists: standard and Nepali categories
   js/net.js            WebSocket client: on/emit, auto-reconnect, auto-rejoin
   js/config.js         SERVER_URL (keep empty: same origin)
   _headers             security headers for the static files
@@ -24,7 +28,7 @@ server/
   room.js              RoomCore: the room's protocol, limits and lifetime (plain JS, no Cloudflare)
   game.js              pure game rules and per-player views
 wrangler.jsonc         Worker, static assets, Durable Object binding
-test/                  node --test (randomness, content, room logic, spin wheel)
+test/                  node --test (randomness, content, room logic, charades, spin wheel)
 scripts/               bots.mjs (fake players), smoke.mjs (live check of a running server)
 ```
 
@@ -68,16 +72,16 @@ The Android app (`public/.well-known/assetlinks.json`) must match the address th
 
 ## Flow details
 
-- **Offline:** enter names in seating order. Player 1 holds the card, taps **Next player**, and so on in order. After the last card the app shows who starts and a **Start a new game** button. The phone is only passed around for the cards. Describing, talking and voting all happen out loud.
+- **Offline:** enter names in seating order. Player 1 holds the card, taps **Next player**, and so on in order. After the last card the app shows who starts. Describing, talking and voting happen out loud, then **Reveal the impostor** shows the answer, with buttons to deal again or change settings.
 - **Online invite:** the lobby has a **Share invite link** button (`/?room=ABCD`). Opening it goes straight to join with the code filled in.
-- **Online is cards only:** the host deals, every phone shows its own card (role, category and word; tap to hide or show). After that the app does nothing else. Players take turns, argue and vote out loud in their voice call. The host can press **New round** (new impostor and words) or **Back to lobby**.
+- **Online round:** the host deals and every phone shows its own card (tap to hide or show). Players give clues and talk in their voice call. The vote opens after the talking time (2, 3 or 5 minutes), a tie gets one revote, and a caught impostor gets one guess at the word.
 
 ## Word options (both modes)
 
-- **One-word clues:** players take turns giving one word that hints at their secret word.
-- **Mr. White mode:** the impostor's card has no word at all (they still know they are the impostor).
-- **Word difficulty:** Mixed, Easy (clearly different words) or Hard (very similar words). Pairs marked with `!` in `public/js/words.js` are hard.
-- **More packs:** 17 categories, including countries and cities, music, school, fruits and vegetables, health and body, festivals.
+- **Word and hint:** the group gets a secret word. The impostor is told their role and gets only a hint.
+- **Standard or Nepali:** Standard has categories you can pick, including a themed pack that changes daily. Nepali plays all of its categories.
+- **Mr. White mode:** the impostor gets no hint at all.
+- **Category on the card:** shown or hidden.
 - **Your own words:** the host adds up to 20 pairs. Online, the server cleans and limits them before use.
 
 ## Sound and install
@@ -94,8 +98,8 @@ The Android app (`public/.well-known/assetlinks.json`) must match the address th
 
 ## How the rules are enforced
 
-- The impostor is chosen with `crypto.getRandomValues` (rejection sampling, no modulo bias). The speaking order is a separate Fisher-Yates shuffle, and the word side (which word the group gets) is a third separate draw. Tests check uniformity.
-- The same pair is never picked twice in a row for a group.
+- The impostor is chosen with `crypto.getRandomValues` (rejection sampling, no modulo bias), separately from the word and the speaking order. Tests check uniformity.
+- A pair does not come back until the eligible ones have all been played.
 - Online: the server holds roles and words and sends each client only its own card. Rooms use random 4-character codes, expire after 3 hours (or 45 minutes idle, or 30 minutes with nobody connected), and join/create/start are rate limited. All names and guesses are sanitised and length-limited, and the client only writes text with text nodes.
 - A player who loses connection keeps the seat: the browser rejoins automatically with a private token, and a player can also rejoin by typing the same name while their seat shows as away.
 
@@ -105,7 +109,7 @@ The Android app (`public/.well-known/assetlinks.json`) must match the address th
 2. **Offline mode is trust-based.** Roles live in JavaScript memory on the shared phone. Anyone with dev tools could read them. Only the hold-to-reveal flow protects them from casual peeking.
 3. **Rejoin by name** is convenient but means anyone who knows an absent player's name and the room code can take that seat and see that player's word. Avoid it with strangers; the token rejoin (automatic on the same browser tab) is safe.
 4. **Voice-call cheating:** the game cannot stop players from telling each other their words in the call.
-5. **The impostor is told their role** on their own card (they still get a different word, not the group's). The server sends each player only their own role.
+5. **The impostor is told their role** on their own card. The server sends each player only their own role.
 6. Text selection, long-press menu and drag are disabled on the card where browsers allow it, but this is best-effort.
 7. Rate limits are best effort: per-connection and per-address limits live in each room (and the Worker) and reset when the room hibernates. Room state itself is persistent. There is no cap on the number of rooms.
 8. Offline speaking order follows the seating rotation as requested (a random starting player, then around the table), so it is not a full shuffle. The impostor is picked independently, so their position is still uniform.

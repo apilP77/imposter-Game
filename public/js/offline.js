@@ -1,7 +1,8 @@
 // Offline mode: one shared phone, no backend. Roles and words exist only in this module's memory.
-import { h, avatar, setMain, onLeave, icons, toast } from './ui.js';
+import { h, avatar, setMain, onLeave, icons, toast, COLORS } from './ui.js';
 import { roleTip, cardWord, cardLabel, setRoleBadge, btn, wordOptions, title, sortable, fitWord, savedCats, saveCats } from './screens.js';
 import { sfx } from './sound.js';
+import { confetti } from './confetti.js';
 import { joke, lookAway } from './jokes.js';
 import { setupRound, sanitizeText, MIN_PLAYERS, MAX_PLAYERS, NAME_MAX } from './core.js';
 
@@ -97,7 +98,7 @@ function setupScreen(focusLast = false) {
     ...title('Offline game', 'Add names in seating order. Drag the dots to move someone.'),
     list,
     add,
-    wordOptions(S.o),
+    wordOptions(S.o, { used: () => used }),
     btn('Deal the cards', { kind: 'primary', onclick: begin })
   );
   if (focusLast) inputs[inputs.length - 1].focus();
@@ -250,7 +251,42 @@ function finished() {
     ...title('All cards dealt', 'Put the phone down and play out loud. Give one-word clues, talk it through, then point at who you suspect. A caught impostor gets one guess at the word.'),
     h('div', { class: 'facts-card' }, h('span', { class: 'wlabel' }, 'Starts'), h('span', { class: 'wword' }, first), h('span', { class: 'hint' }, 'then everyone goes around the table in seating order')),
     h('div', { class: 'jokecard' }, h('span', { class: 'wlabel' }, 'While you play'), h('p', null, joke())),
-    btn('Deal again with the same players', { kind: 'primary', onclick: begin }),
-    btn('Change players or options', { onclick: () => ((G = null), setupScreen()) })
+    btn('Reveal the impostor', { kind: 'primary', onclick: () => reveal(round) })
   );
+  // Same full-height panel as the cards: the content sits a bit lower and the button rests at the bottom.
+  document.body.classList.add('holding');
+  document.querySelector('#app .screen')?.classList.add('lowered');
+}
+
+/** Full-screen drumroll, then the impostor, the word and the hint, with Deal again and Change settings. */
+function reveal(round) {
+  sfx.drumroll(1);
+  const drum = h('div', { class: 'drumroll' }, ...title('And the impostor is…'), h('span', { class: 'drum-mask', html: icons.mask }));
+  setMain(drum);
+  document.body.classList.add('holding'); // full-height panel, like the cards and the result
+  setTimeout(() => {
+    if (!drum.isConnected) return; // the screen was left during the drumroll
+    sfx.stamp('group');
+    // A tall phone-shaped card, like the cards that were dealt, in the impostor's colour.
+    const phone = h('div', { class: 'phone-card' },
+      h('span', { class: 'phone-notch', 'aria-hidden': 'true' }),
+      h('span', { class: 'phone-ribbon' }, 'Case closed'),
+      h('div', { class: 'phone-mid' },
+        h('span', { class: 'wlabel' }, 'The impostor was'),
+        h('div', { class: 'av-ring' },
+          avatar({ name: round.names[round.impostor], color: round.impostor }, true),
+          h('span', { class: 'av-badge', 'aria-hidden': 'true', html: icons.mask })),
+        h('h1', { class: 'who-name' }, round.names[round.impostor]),
+        h('div', { class: 'orn', 'aria-hidden': 'true' }, h('i'), h('b'), h('i'))),
+      h('div', { class: 'phone-facts' },
+        h('div', { class: 'phone-fact good' }, h('span', { class: 'wlabel' }, 'Secret word'), h('span', { class: 'wword' }, round.groupWord)),
+        h('div', { class: 'phone-fact bad' }, h('span', { class: 'wlabel' }, 'Impostor hint'), h('span', { class: 'wword' }, round.impostorWord || 'None'))));
+    setMain(
+      h('div', { class: 'phone-wrap' }, phone),
+      btn('Deal again with the same players', { kind: 'primary', onclick: begin }),
+      btn('Change settings', { onclick: () => ((G = null), setupScreen()) })
+    );
+    document.body.classList.add('holding'); // same full-height panel as the dealt cards
+    confetti();
+  }, 1200);
 }

@@ -119,8 +119,9 @@ function setupScreen(focusLast = false) {
     h('div', { class: 'cat-actions' }, link('Select all', setAll(true)), link('Clear', setAll(false))),
     h('div', { class: 'chips' }, chips));
   sync();
-  const timeMenu = menu('time', S, 'Time for each turn', `${S.seconds} seconds`,
-    choiceChips([[30, '30 seconds'], [60, '60 seconds'], [90, '90 seconds']], S.seconds, (v) => ((S.seconds = v), timeMenu.setValue(`${v} seconds`))));
+  const timeLabel = (v) => (v === 120 ? '2 minutes' : `${v} seconds`);
+  const timeMenu = menu('time', S, 'Time for each turn', timeLabel(S.seconds),
+    choiceChips([30, 60, 90, 120].map((v) => [v, timeLabel(v)]), S.seconds, (v) => ((S.seconds = v), timeMenu.setValue(timeLabel(v)))));
   setMain(
     ...title('Charades', 'One guesses, everyone else acts. Drag the dots to change who goes first.'),
     list,
