@@ -5,9 +5,9 @@ import { sfx } from './sound.js';
 import { confetti } from './confetti.js';
 import { fromFen, play, legalMoves, result, inCheck, colorOf } from './chess-logic.js';
 
-const SETUP_KEY = 'chess-setup-3';
-const BOARDS = [['wood', 'Wood'], ['sage', 'Sage'], ['blue', 'Blue']];
-const S = { minutes: 0, board: 'wood', turned: true };
+const SETUP_KEY = 'chess-setup-4';
+const BOARDS = [['green', 'Green'], ['wood', 'Wood'], ['blue', 'Blue']];
+const S = { minutes: 0, board: 'green', turned: true };
 const CLOCKS = [0, 1, 3, 5, 10, 15];
 const score = { w: 0, b: 0, d: 0 }; // wins across rematches on this phone
 let game = null;
@@ -18,7 +18,7 @@ export const chess = {
   },
 };
 
-// Piece drawings: Colin M.L. Burnett's set (see pieces/LICENSE.txt).
+// The piece drawings in pieces/ are our own.
 const pieceImg = (p) => `<img class="pc" src="pieces/${p.toLowerCase()}${colorOf(p) === 'w' ? 'l' : 'd'}.svg" alt="" draggable="false">`;
 const NAMES = { p: 'pawn', r: 'rook', n: 'knight', b: 'bishop', q: 'queen', k: 'king' };
 const squareName = (i) => 'abcdefgh'[i & 7] + (8 - (i >> 3));
@@ -94,7 +94,7 @@ function table() {
     cells.forEach((cell, i) => {
       const p = s.b[i];
       const target = moves.some((m) => m.to === i);
-      cell.className = ['sq', i % 8 === 0 && 'rank', i >= 56 && 'file', ((i >> 3) + (i & 7)) % 2 ? 'dark' : 'light', i === g.selected && 'picked', target && (p ? 'capture' : 'dot'), g.last && (g.last.from === i || g.last.to === i) && 'last', i === check && 'check', !g.over && colorOf(p) === s.turn && 'mine'].filter(Boolean).join(' ');
+      cell.className = ['sq', i % 8 === 0 && 'rank', i >= 56 && 'file', ((i >> 3) + (i & 7)) % 2 ? 'dark' : 'light', i === g.selected && 'picked', target && (p ? 'capture' : 'dot'), g.last && (g.last.from === i || g.last.to === i) && 'last', i === check && 'check'].filter(Boolean).join(' ');
       // Only redraw a square whose piece changed, so nothing flickers.
       if (cell.dataset.piece !== p) {
         cell.dataset.piece = p;
@@ -106,14 +106,14 @@ function table() {
     });
     for (const color of ['w', 'b']) {
       clocks[color].classList.toggle('active', !g.over && s.turn === color);
-      trays[color].el.classList.toggle('active', !g.over && s.turn === color); // grey marks whose turn it is
+      trays[color].el.classList.toggle('active', !g.over && s.turn === color); // marks whose turn it is
       const list = g.taken[color];
       trays[color].pieces.innerHTML = list.map((p, n) => `<span class="taken${g.fresh === color && n === list.length - 1 ? ' new' : ''}">${pieceImg(p)}</span>`).join('');
       trays[color].pieces.setAttribute('aria-label', `${nameOf(color)} has taken ${list.map((p) => NAMES[p.toLowerCase()]).join(', ') || 'nothing'}`);
     }
     g.fresh = ''; // the drop animation plays once
     for (const color of ['w', 'b']) clocks[color].hidden = !S.minutes;
-    // The glowing pieces show whose turn it is. The line is read aloud, and shown only when the game is over.
+    // The lit tray shows whose turn it is. The line is read aloud, and shown only when the game is over.
     status.textContent = g.over ? (g.over.winner ? `${g.over.reason}! ${nameOf(g.over.winner)} wins.` : `Draw. ${g.over.reason}.`) : `${nameOf(s.turn)} to move${check >= 0 ? '. Check!' : ''}`;
     if (g.over) status.textContent += ` White ${score.w} – ${score.b} Black${score.d ? ` (${score.d} drawn)` : ''}`;
     status.classList.toggle('over', !!g.over);
@@ -143,7 +143,7 @@ function table() {
     if (over.winner) confetti();
   }
 
-  function move(m) {
+  function move(m, dragged = false) {
     g.history.push({ state: g.state, last: g.last, taken: { w: [...g.taken.w], b: [...g.taken.b] } });
     const mover = g.state.b[m.from];
     const kind = mover.toLowerCase();
@@ -169,36 +169,74 @@ function table() {
     const over = result(g.state);
     if (over) finish(over);
     draw();
-    slide(m.from, m.to);
+    if (!dragged) slide(m.from, m.to); // a dragged piece is already there
     if (m.castle) slide(...(m.castle === 'k' ? [m.from + 3, m.from + 1] : [m.from - 4, m.from - 1]));
   }
 
-  /** The piece that just moved glides from its old square. */
+  /** The piece that just moved glides from its old square, quickly enough never to be waited for. */
   function slide(from, to) {
     const man = cells[to].firstElementChild;
     if (!man || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const a = cells[from].getBoundingClientRect();
     const b = cells[to].getBoundingClientRect();
-    man.animate(
-      [{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)`, zIndex: 3 }, { transform: `translate(${(a.left - b.left) / 2}px, ${(a.top - b.top) / 2}px) scale(1.18)`, zIndex: 3 }, { transform: 'none', zIndex: 3 }],
-      { duration: 280, easing: 'ease-in-out' }
-    );
+    man.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)`, zIndex: 3 }, { transform: 'none', zIndex: 3 }], { duration: 110, easing: 'ease-out' });
   }
 
-  cells.forEach((cell) =>
-    cell.addEventListener('click', () => {
-      if (g.over) return;
-      const i = cells.indexOf(cell);
-      const moves = g.selected < 0 ? [] : legalMoves(g.state, g.selected).filter((m) => m.to === i);
-      if (moves.length > 1) g.promote = moves; // a pawn reached the end: ask which piece
-      else if (moves.length) return move(moves[0]);
-      else {
-        g.promote = null;
-        g.selected = colorOf(g.state.b[i]) === g.state.turn && i !== g.selected ? i : -1;
-      }
+  // Tap a piece and then a square, or drag it there. Both act the moment the finger touches.
+  let drag = null;
+  const movesTo = (i) => (g.selected < 0 ? [] : legalMoves(g.state, g.selected).filter((m) => m.to === i));
+  function choose(moves, dragged) {
+    if (moves.length === 1) return move(moves[0], dragged);
+    g.promote = moves; // a pawn reached the end: ask which piece
+    draw();
+  }
+  function press(i) {
+    if (g.over) return false;
+    const moves = movesTo(i);
+    if (moves.length) return choose(moves), false;
+    g.promote = null;
+    const own = colorOf(g.state.b[i]) === g.state.turn;
+    const again = own && i === g.selected;
+    g.selected = own ? i : -1;
+    draw();
+    return own && { again };
+  }
+  function drop(e, cancelled) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const { from, man, moved, again } = drag;
+    drag = null;
+    man.style.transform = '';
+    man.classList.remove('dragging');
+    if (g.over || g.selected !== from) return;
+    const to = cancelled ? -1 : cells.indexOf(document.elementFromPoint(e.clientX, e.clientY)?.closest('.sq'));
+    const moves = moved ? movesTo(to) : [];
+    if (moves.length) return choose(moves, true);
+    if (again && !moved) {
+      g.selected = -1; // tapping the picked piece again puts it back
       draw();
-    })
-  );
+    }
+  }
+
+  cells.forEach((cell, i) => {
+    cell.addEventListener('pointerdown', (e) => {
+      if (e.button || drag) return;
+      const held = press(i);
+      if (!held) return;
+      const r = cell.getBoundingClientRect();
+      drag = { id: e.pointerId, from: i, man: cell.firstElementChild, x: e.clientX, y: e.clientY, cx: r.left + r.width / 2, cy: r.top + r.height / 2, moved: false, again: held.again };
+      cell.setPointerCapture(e.pointerId);
+    });
+    cell.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      drag.moved ||= Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8;
+      if (!drag.moved) return;
+      drag.man.classList.add('dragging');
+      drag.man.style.transform = `translate(${e.clientX - drag.cx}px, ${e.clientY - drag.cy}px) scale(1.4)`;
+    });
+    cell.addEventListener('pointerup', (e) => drop(e));
+    cell.addEventListener('pointercancel', (e) => drop(e, true));
+    cell.addEventListener('click', (e) => e.detail === 0 && press(i)); // keyboard and screen readers
+  });
 
   // Registered before setMain, so both are cleaned up as soon as this screen is left.
   let timer = 0;
