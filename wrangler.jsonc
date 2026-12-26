@@ -3,6 +3,7 @@
   "name": "impostor-game",
   "main": "server/worker.js",
   "compatibility_date": "2025-09-01",
+  "dev": { "port": 3000 },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",

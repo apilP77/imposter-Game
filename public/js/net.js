@@ -3,9 +3,11 @@
 // keepalive, and automatic rejoin of the saved session (room code + token) after every (re)connect.
 import { SERVER_URL } from './config.js';
 
-const PING_MS = 20_000;
-const PONG_WAIT_MS = 8_000;
+const PING_MS = 8_000; // answered without waking the room, so checking often costs almost nothing
+const PONG_WAIT_MS = 10_000; // slow mobile data can take many seconds: do not drop a link that is only slow
 const ACK_WAIT_MS = 10_000;
+const OPEN_WAIT_MS = 8_000;
+const RESUME_AGAIN_MS = 3_000;
 
 export class Net {
   /** session: { get() -> {code, token}|null, clear() } used to put the player back in their seat. */
@@ -20,8 +22,14 @@ export class Net {
     this.everOpen = false;
     this.attempt = 0;
     this.connected = false;
-    this._onWake = () => this.want && !this.connected && !this.ws && this.dial();
+    // Back from another app or a locked screen: the link is often dead without saying so, so check it at once.
+    this._onWake = () => {
+      if (!this.want) return;
+      if (this.connected) this.ping(6000);
+      else if (!this.ws) this.dial();
+    };
     addEventListener('online', this._onWake);
+    addEventListener('pointerdown', () => this.connected && Date.now() - this.lastPong > PONG_WAIT_MS && this.ping(6000)); // a tap is a good time to check
     document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && this._onWake());
   }
 
@@ -72,7 +80,9 @@ export class Net {
       return this.lost(null);
     }
     this.ws = ws;
+    const opening = setTimeout(() => this.ws === ws && !this.connected && this.lost(ws), OPEN_WAIT_MS); // stuck on a weak signal
     ws.onopen = () => {
+      clearTimeout(opening);
       if (this.ws !== ws) return;
       this.connected = true;
       this.everOpen = true;
@@ -82,17 +92,12 @@ export class Net {
       this.first?.(true);
       this.first = null;
       this.fire('connect');
-      const s = this.session?.get();
-      if (s && s.code === this.code) {
-        this.emit('resume', s, (r) => {
-          if (!r?.ok) this.session.clear(); // seat is gone (room closed, or token no longer valid)
-          this.fire('ready', r);
-        });
-      }
+      this.resume(ws);
     };
     ws.onmessage = (e) => {
       if (this.ws !== ws) return;
-      if (e.data === 'pong') return (this.lastPong = Date.now());
+      this.lastPong = Date.now(); // anything from the server shows the link is alive
+      if (e.data === 'pong') return;
       let m;
       try {
         m = JSON.parse(e.data);
@@ -111,11 +116,25 @@ export class Net {
     ws.onclose = ws.onerror = () => this.lost(ws);
   }
 
-  ping() {
-    if (!this.connected || this.ws?.readyState !== 1) return;
+  /** Take the saved seat back. Only the room saying the seat is gone forgets it; anything else is tried again. */
+  resume(ws) {
+    const s = this.session?.get();
+    if (this.ws !== ws || !s || s.code !== this.code) return;
+    this.emit('resume', s, (r) => {
+      if (r?.ok || r?.gone) {
+        if (r.gone) this.session.clear(); // room closed, or token no longer valid
+        this.fire('ready', r);
+      } else this.again = setTimeout(() => this.resume(ws), RESUME_AGAIN_MS);
+    });
+  }
+
+  ping(wait = PONG_WAIT_MS) {
+    const ws = this.ws;
+    if (!this.connected || ws?.readyState !== 1) return;
     const sent = Date.now();
-    this.ws.send('ping');
-    setTimeout(() => this.lastPong < sent && this.ws && this.connected && this.ws.close(), PONG_WAIT_MS); // dead link: reconnect
+    ws.send('ping');
+    // No answer: drop it here and redial. Waiting for a dead link to close by itself can take a minute.
+    setTimeout(() => this.lastPong < sent && this.ws === ws && document.visibilityState === 'visible' && this.lost(ws), wait);
   }
 
   lost(ws) {
@@ -137,6 +156,7 @@ export class Net {
   teardown() {
     clearInterval(this.pinger);
     clearTimeout(this.redial);
+    clearTimeout(this.again);
     if (this.ws) {
       this.ws.onopen = this.ws.onmessage = this.ws.onclose = this.ws.onerror = null;
       try {

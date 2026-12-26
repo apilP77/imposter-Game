@@ -8,7 +8,7 @@
 // Event names and payloads are the same ones the old socket.io code used.
 import * as G from './game.js';
 
-export const PROTOCOL = 8; // bump when client and server must change together
+export const PROTOCOL = 10; // bump when client and server must change together
 export const MAX_MESSAGE = 4096;
 
 const LIMITS = {
@@ -18,6 +18,8 @@ const LIMITS = {
   start: { max: 6, windowMs: 30_000 },
   again: { max: 6, windowMs: 20_000 },
   callvote: { max: 6, windowMs: 20_000 },
+  newword: { max: 6, windowMs: 20_000 },
+  next: { max: 30, windowMs: 20_000 },
   vote: { max: 10, windowMs: 20_000 },
   count: { max: 6, windowMs: 20_000 },
   guess: { max: 6, windowMs: 20_000 },
@@ -85,7 +87,7 @@ export class RoomCore {
     const reply = (r) => Number.isFinite(m.i) && this.io.send(cid, { t: 'ack', i: m.i, d: r });
     try {
       if (this.room && G.isExpired(this.room, this.now())) this.expire();
-      this.openDueVote();
+      this.catchUp();
       const key = lim.perIp ? `${m.t}:ip:${c.ip}` : `${m.t}:${cid}`;
       if (!this.allow(key, lim.max, lim.windowMs)) throw new G.GameError('Slow down a little.');
       const d = m.d && typeof m.d === 'object' && !Array.isArray(m.d) ? m.d : {};
@@ -117,7 +119,14 @@ export class RoomCore {
   }
 
   on_resume(cid, c, d) {
-    return this.enter(cid, c, G.resumeRoom(this.room, d.token));
+    let seat;
+    try {
+      seat = G.resumeRoom(this.room, d.token);
+    } catch (e) {
+      e.extra = { gone: true }; // tells the phone to forget this seat, not to keep trying
+      throw e;
+    }
+    return this.enter(cid, c, seat);
   }
 
   on_start(cid, c, d) {
@@ -134,19 +143,31 @@ export class RoomCore {
 
   on_callvote(cid, c) {
     const { room, p } = this.current(c);
-    G.callVote(room, p);
+    G.callVote(room, p, this.now());
+    this.broadcast();
+  }
+
+  on_next(cid, c, d) {
+    const { room, p } = this.current(c);
+    G.nextTurn(room, p, d);
+    this.broadcast();
+  }
+
+  on_newword(cid, c) {
+    const { room, p } = this.current(c);
+    G.askNewWord(room, p);
     this.broadcast();
   }
 
   on_vote(cid, c, d) {
     const { room, p } = this.current(c);
-    G.castVote(room, p, d);
+    G.castVote(room, p, d, this.now());
     this.broadcast();
   }
 
   on_count(cid, c) {
     const { room, p } = this.current(c);
-    G.closeVote(room, p);
+    G.closeVote(room, p, this.now());
     this.broadcast();
   }
 
@@ -167,8 +188,9 @@ export class RoomCore {
     c.pid = null;
     this.io.bind(cid, null);
     p.connected = false;
+    p.awaySince = null; // left on purpose: the host role moves on at once
     if (room.phase === 'lobby') G.removeFromLobby(room, p);
-    else G.ensureHost(room);
+    else G.ensureHost(room, this.now());
     if (!room.players.length) return this.destroy();
     this.noteEmpty();
     this.broadcast();
@@ -193,8 +215,9 @@ export class RoomCore {
     c.pid = player.pid;
     this.io.bind(cid, player.pid);
     player.connected = true;
+    player.awaySince = null;
     room.emptySince = null;
-    G.ensureHost(room);
+    G.ensureHost(room, this.now());
     this.broadcast();
     return { code: room.code, token: player.token };
   }
@@ -221,7 +244,8 @@ export class RoomCore {
     if (!p) return;
     p.connected = [...this.conns.values()].some((o) => o.pid === p.pid);
     if (p.connected) return;
-    G.ensureHost(room); // host left: the next connected player becomes host
+    p.awaySince = this.now();
+    G.ensureHost(room, this.now()); // the host keeps the role for a while: see HOST_GRACE
     this.noteEmpty();
     this.broadcast();
     this.commit();
@@ -255,18 +279,25 @@ export class RoomCore {
     this.destroy();
   }
 
-  openDueVote() {
-    if (!this.room || !G.openVoteIfDue(this.room, this.now())) return;
+  /** Things that become due with time: the vote opens, or a long-gone host is replaced. */
+  catchUp() {
+    const room = this.room;
+    if (!room) return;
+    const host = room.host;
+    G.ensureHost(room, this.now());
+    const opened = G.openVoteIfDue(room, this.now());
+    const counted = G.closeVoteIfDue(room, this.now());
+    if (!opened && !counted && room.host === host) return;
     this.broadcast();
     this.commit();
   }
 
-  /** Alarm fired: delete the room if it is over its limits, otherwise open a due vote and look again later. */
+  /** Alarm fired: delete the room if it is over its limits, otherwise do what is due and look again later. */
   alarm() {
     if (!this.room) return;
     if (G.isExpired(this.room, this.now())) this.expire();
     else {
-      this.openDueVote();
+      this.catchUp();
       this.alarmAt = undefined;
       this.commit();
     }

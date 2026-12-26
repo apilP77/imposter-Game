@@ -17,6 +17,9 @@ public/                static site (this alone is a complete Offline game)
   js/modes.js          Standard / Nepali mode
   js/charades*.js      Charades
   js/spin*.js          Spin the Wheel
+  js/words-extra.js    words added by the daily content job (JSON)
+  js/truth-logic.js    which Truth question comes next
+  truth-dare.json      Truth question deck
   js/core.js           rules + randomness, shared by browser AND server
   js/words.js          word and hint lists: standard and Nepali categories
   js/net.js            WebSocket client: on/emit, auto-reconnect, auto-rejoin
@@ -38,15 +41,15 @@ Needs Node 20+.
 
 ```
 npm install
-npm run dev        # http://localhost:8787 (Cloudflare's local simulator, no account needed)
+npm run dev        # http://localhost:3000 (Cloudflare's local simulator, no account needed)
 npm test
 ```
 
-Open it on your phone via your computer's LAN address (for example `http://192.168.1.20:8787`). Offline mode also works by serving `public/` with any static server.
+Open it on your phone via your computer's LAN address (for example `http://192.168.1.20:3000`). Offline mode also works by serving `public/` with any static server.
 
 ## Testing Online mode alone
 
-- **Several tabs:** run `npm run dev`, open `http://localhost:8787` in two or three tabs (or one normal and one private window). Each tab is its own player, so give each a different name. Create a room in the first tab and join with the code (or the invite link) in the others.
+- **Several tabs:** run `npm run dev`, open `http://localhost:3000` in two or three tabs (or one normal and one private window). Each tab is its own player, so give each a different name. Create a room in the first tab and join with the code (or the invite link) in the others.
 - **Bots:** create a room in your browser, then in a second terminal run `node scripts/bots.mjs ROOMCODE 2` to add two fake players (Node 22+). They print the card they were dealt. Press Ctrl+C to remove them.
 - **Live check:** `node scripts/smoke.mjs` runs a full scripted game (create, join, deal, refresh a player, host leaves) against the running server. Pass a URL to test a deployed copy.
 
@@ -73,8 +76,8 @@ The Android app (`public/.well-known/assetlinks.json`) must match the address th
 ## Flow details
 
 - **Offline:** enter names in seating order. Player 1 holds the card, taps **Next player**, and so on in order. After the last card the app shows who starts. Describing, talking and voting happen out loud, then **Reveal the impostor** shows the answer, with buttons to deal again or change settings.
-- **Online invite:** the lobby has a **Share invite link** button (`/?room=ABCD`). Opening it goes straight to join with the code filled in.
-- **Online round:** the host deals and every phone shows its own card (tap to hide or show). Players give clues and talk in their voice call. The vote opens after the talking time (2, 3 or 5 minutes), a tie gets one revote, and a caught impostor gets one guess at the word.
+- **Online invite:** the room code in the title bar and the lobby's **Copy invite link** button both copy the link (`/?room=ABCD`). Opening it goes straight to join with the code filled in.
+- **Online round:** the host deals and every phone shows its own card (tap to hide or show). Players give clues and talk in their voice call. The vote opens after the talking time (2, 3 or 5 minutes) or once more than half the players tap Vote now, voting lasts 45 seconds, a tie gets one revote, and a caught impostor gets one guess at the word.
 
 ## Word options (both modes)
 
@@ -83,6 +86,18 @@ The Android app (`public/.well-known/assetlinks.json`) must match the address th
 - **Mr. White mode:** the impostor gets no hint at all.
 - **Category on the card:** shown or hidden.
 - **Your own words:** the host adds up to 20 pairs. Online, the server cleans and limits them before use.
+
+## Daily content
+
+`.github/workflows/daily-content.yml` runs every day at 02:00 UTC (and from the Actions tab). It runs `scripts/generate-content.mjs`, then the tests, then opens a pull request with the counts. Nothing reaches players until you merge it and run `npm run deploy`.
+
+One-time setup on GitHub:
+
+1. Settings > Secrets and variables > Actions: add the secret `OPENROUTER_API_KEY` or `GEMINI_API_KEY`.
+2. Settings > Actions > General: turn on **Allow GitHub Actions to create and approve pull requests**.
+3. The workflow file must be on the default branch for the schedule to run.
+
+Optional repository variables (defaults): `BATCH_WORDS` (100), `BATCH_NEPALI` (50), `BATCH_TRUTH` (100), `CAP_WORDS` (10000), `CAP_NEPALI` (5000), `CAP_QUESTIONS` (5000), `MODEL`.
 
 ## Sound and install
 

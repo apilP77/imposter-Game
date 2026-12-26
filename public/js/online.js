@@ -20,13 +20,37 @@ const store = {
   clear: () => sessionStorage.removeItem(SKEY),
 };
 
+/** Beside the room code while the cards are out: ask for a different word. */
+function showNewWord() {
+  const el = document.getElementById('wordBtn');
+  const on = view?.phase === 'play' && view.stage === 'clues';
+  el.hidden = !on;
+  if (!on) return;
+  el.textContent = view.skips ? `↻ ${view.skips}/${view.needed}` : '↻ Word';
+  el.disabled = view.skipped;
+  el.setAttribute('aria-label', `New word: ${view.skips} of ${view.needed} asked`);
+  el.onclick = () => send('newword');
+}
+
+/** The room code in the title bar, on every screen of a room. Tap to copy it. */
+function showRoom() {
+  const el = document.getElementById('roomBtn');
+  el.hidden = !view;
+  showNewWord();
+  if (!view) return;
+  const code = view.code;
+  el.textContent = `${code} ⧉`;
+  el.setAttribute('aria-label', `Room ${code.split('').join(' ')}. Tap to copy the invite link`);
+  el.onclick = () => copyInvite();
+}
+let jokeText = '';
+let jokeFor = '';
+
 let net = null;
 let view = null;
 let active = false;
 let cardShown = true;
 let lastCard = '';
-let jokeText = '';
-let jokeFor = '';
 let picked = null; // my choice on the vote screen, before it is locked in
 let ballot = ''; // which round and vote `picked` belongs to
 let shown = ''; // which screen is up, to keep the scroll position when it only updates
@@ -38,7 +62,7 @@ export function prefillCode(code) {
 }
 const inviteUrl = () => `${location.origin}${location.pathname}?room=${view.code}`;
 
-const PROTOCOL = 8; // must match server/room.js
+const PROTOCOL = 10; // must match server/room.js
 const STALE = 'The game server has a different version. Refresh this page to update.';
 
 export const inProgress = () => active && !!view;
@@ -62,6 +86,7 @@ export function leaveOnline() {
   if (net?.connected && view) net.emit('leave', {});
   store.clear();
   view = null;
+  showRoom();
   active = false;
   draft.code = '';
   setStatus('');
@@ -89,10 +114,16 @@ function makeNet() {
     }
     render();
   });
-  n.on('disconnect', () => setStatus('Connection lost. Reconnecting...'));
+  // Most drops mend within a second or two: only say something if this one does not.
+  let warn = 0;
+  n.on('connect', () => clearTimeout(warn));
+  n.on('disconnect', () => (clearTimeout(warn), (warn = setTimeout(() => net === n && n.want && !n.connected && setStatus('Connection lost. Reconnecting...'), 2500))));
   n.on('connect_error', () => setStatus('Cannot reach the server. Retrying...'));
   n.on('state', (v) => {
     view = v;
+    v.endsAt = Date.now() + (v.voteIn || 0);
+    v.voteEndsAt = Date.now() + (v.voteLeft || 0);
+    v.guessEndsAt = Date.now() + (v.guessLeft || 0);
     render();
   });
   n.on('closed', () => {
@@ -117,6 +148,18 @@ const send = (event, payload = {}, then) =>
     if (!r?.ok) toast(r?.error || 'Something went wrong.');
     else then?.(r);
   });
+
+/** Change this phone's screen straight away, and put it back if the server says no. */
+function sendNow(event, payload, change, undo) {
+  const before = view;
+  change();
+  render();
+  net.emit(event, payload, (r) => {
+    if (r?.ok) return;
+    toast(r?.error || 'Something went wrong.');
+    if (view === before) (undo(), render()); // a newer screen from the server wins
+  });
+}
 
 const call = (event, payload) => new Promise((res) => net.emit(event, payload, res));
 let entering = false;
@@ -174,6 +217,7 @@ function entered(r) {
 function render() {
   if (!active) return;
   try {
+    showRoom();
     if (!view) return setMain(...entryScreen());
     const screen = view.phase === 'play' ? `${view.stage}-${view.round}-${!!view.revote}` : 'lobby';
     const y = screen === shown ? window.scrollY : 0;
@@ -214,9 +258,6 @@ function entryScreen() {
 // Which drop-downs are open, kept while the screen redraws.
 const panels = { open: {} };
 
-/** The less used buttons, tucked into one drop-down so a game screen stays clean. */
-const moreMenu = (...buttons) => menu('more', panels, 'More options', '', ...buttons);
-
 function talkingTime() {
   const el = menu('time', panels, 'Talking time', `${opts.minutes} minutes`,
     h('p', { class: 'hint' }, 'How long to talk before the vote opens.'),
@@ -232,7 +273,7 @@ function lobbyScreen() {
   setMain(
     ...title('Room code', 'Friends join with this code. Tap it to copy.'),
     h('button', { class: 'code', type: 'button', 'aria-label': `Room code ${v.code.split('').join(' ')}. Tap to copy`, onclick: () => copyCode(v.code) }, v.code.split('').map((ch) => h('span', null, ch))),
-    btn(navigator.share ? 'Share invite link' : 'Copy invite link', { onclick: shareInvite }),
+    btn('Copy invite link', { onclick: copyInvite }),
     h('ul', { class: 'list' }, v.players.map((p) => playerRow(p, { you: p.id === v.you, tag: !p.connected ? 'Away' : p.host ? 'Host' : '' }))),
     h('p', { class: 'hint center' }, `${here} of ${MIN_PLAYERS}+ players joined`),
     v.isHost
@@ -244,39 +285,33 @@ function lobbyScreen() {
             onclick: () => saveCats(opts.cats) || send('start', { cats: [...opts.cats], noWord: opts.noWord, minutes: opts.minutes, hideCategory: opts.hideCategory, custom: opts.custom }),
           }),
         ]
-      : notice('Waiting for the host to deal the cards.'),
-    btn('Leave room', { onclick: leaveRoom })
+      : notice('Waiting for the host to deal the cards.')
   );
   if (typing) document.querySelector(`#app input[aria-label="${typing}"]`)?.focus();
 }
 
+/** Put text on the clipboard. The second way covers plain http (a phone on the home Wi-Fi), where the first is blocked. */
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const box = h('textarea', { readonly: true, class: 'sr-only', value: text });
+    document.body.append(box);
+    box.select();
+    const ok = document.execCommand('copy');
+    box.remove();
+    return ok;
+  }
+}
+
 async function copyCode(code) {
-  try {
-    await navigator.clipboard.writeText(code);
-    toast('Room code copied.');
-  } catch {
-    toast(`Room code: ${code}`);
-  }
+  toast((await copyText(code)) ? 'Room code copied.' : `Room code: ${code}`);
 }
 
-async function shareInvite() {
+async function copyInvite() {
   const url = inviteUrl();
-  try {
-    if (navigator.share) return await navigator.share({ title: 'Impostor', text: `Join my Impostor game, room ${view.code}`, url });
-    await navigator.clipboard.writeText(url);
-    toast('Invite link copied.');
-  } catch {
-    if (!navigator.share) toast(url); // clipboard blocked: show the link so it can be copied by hand
-  }
-}
-
-function leaveRoom() {
-  net.emit('leave', {}, () => {
-    store.clear();
-    view = null;
-    net.close();
-    render();
-  });
+  toast((await copyText(url)) ? 'Invite link copied. Send it to your friends.' : url);
 }
 
 /* ---------- the card: the only game screen online ---------- */
@@ -316,7 +351,7 @@ function cardScreen() {
     cardShown ? sfx.flipUp() : sfx.flipDown();
   });
   const clock = h('p', { class: 'timer center', role: 'timer' });
-  const endsAt = Date.now() + (v.voteIn || 0);
+  const { endsAt } = v;
   const tick = () => {
     const s = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
     clock.textContent = s ? `Vote opens in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : 'Opening the vote...';
@@ -324,22 +359,39 @@ function cardScreen() {
   tick();
   const timer = setInterval(tick, 500);
   onLeave(() => clearInterval(timer));
+
+  // The speaking order, in a line across the top. The group keeps track of the turns out loud.
+  // Whose turn it is: the name is lit in the line, and only that player gets the "next" button.
+  const n = v.turn;
+  const speaker = v.order[n % v.order.length];
+  const mine = speaker.id === v.you;
+  const strip = h('ol', { class: 'turns', 'aria-label': 'Speaking order' }, v.order.map((p) =>
+    h('li', { class: p === speaker ? 'now' : '' }, p.id === v.you ? 'You' : p.name)));
+  const banner = h('p', { class: 'turn-banner' + (mine ? ' mine' : ''), role: 'status' }, mine ? 'Your turn: say one word' : `${speaker.name}'s turn`);
+  const pass = () => sendNow('next', { turn: n }, () => (v.turn = n + 1), () => (v.turn = n));
+
   setMain(
-    ...title('Your card', 'Take turns giving one-word clues. The vote opens when the timer ends.'),
-    clock,
-    card,
-    v.starter ? h('p', { class: 'hint center' }, `${v.starter} starts.`) : null,
-    v.isHost ? btn('Vote now', { kind: 'primary', onclick: () => send('callvote') }) : null,
-    h('div', { class: 'jokecard' }, h('span', { class: 'wlabel' }, 'While you play'), h('p', null, jokeText)),
-    v.isHost
-      ? [moreMenu(...hostButtons(), btn('Leave room', { onclick: leaveRoom }))]
-      : btn('Leave room', { onclick: leaveRoom })
+    h(
+      'div',
+      { class: 'online-card' },
+      strip,
+      banner,
+      ...title('Your card', 'Take turns giving one-word clues. The vote opens when the timer ends.'),
+      clock,
+      card,
+      h('div', { class: 'jokecard' }, h('span', { class: 'wlabel' }, 'While you play'), h('p', null, jokeText)),
+      mine ? btn('Done, next player', { kind: 'primary', onclick: pass }) : speaker.away ? btn(`${speaker.name} is away. Skip`, { onclick: pass }) : null,
+      btn(v.asked ? `Waiting for others (${v.ready} of ${v.needed})` : `Vote now (${v.ready} of ${v.needed})`, { kind: mine ? '' : 'primary', disabled: v.asked, onclick: () => send('callvote') }),
+      hostBack()
+    )
   );
+  strip.querySelector('.now')?.scrollIntoView({ block: 'nearest', inline: 'center' });
   fitWord(word); // after the card is on the page, so it can be measured
 }
 
 /* ---------- vote, last guess, result ---------- */
-const hostButtons = () => [btn('Restart with new words', { onclick: () => send('again') }), btn('Back to lobby', { onclick: () => send('lobby') })];
+/** The host can end a round early. It asks first, so a stray tap does not spoil the game. */
+const hostBack = () => (view.isHost ? btn('Back to lobby', { onclick: () => window.confirm('End this round and go back to the lobby?') && send('lobby') }) : null);
 
 function voteStage() {
   const v = view;
@@ -349,7 +401,16 @@ function voteStage() {
     picked = null;
   }
   const count = h('p', { class: 'hint center' }, `${v.voted} of ${v.players.length} have voted.`);
+  const clock = h('p', { class: 'timer center', role: 'timer' });
+  const tick = () => {
+    const s = Math.max(0, Math.ceil((v.voteEndsAt - Date.now()) / 1000));
+    clock.textContent = s ? `${s} seconds to vote` : 'Counting the votes...';
+  };
+  tick();
+  const timer = setInterval(tick, 500);
+  onLeave(() => clearInterval(timer));
   setMain(
+    clock,
     ...(v.myVote
       ? [...title('Vote locked in', 'Waiting for the others.'), count]
       : [
@@ -359,19 +420,26 @@ function voteStage() {
             options: v.options,
             selected: picked,
             onSelect: (id) => (picked = id),
-            onVote: (id) => send('vote', { id }),
+            onVote: (id) => sendNow('vote', { id }, () => ((v.myVote = id), v.voted++), () => ((v.myVote = null), v.voted--)),
           }),
           count,
         ]),
-    v.isHost
-      ? [btn('Count the votes now', { onclick: () => send('count') }), moreMenu(...hostButtons(), btn('Leave room', { onclick: leaveRoom }))]
-      : btn('Leave room', { onclick: leaveRoom })
+    hostBack()
   );
 }
 
 function guessStage() {
   const v = view;
+  const clock = h('p', { class: 'timer center', role: 'timer' });
+  const tick = () => {
+    const s = Math.max(0, Math.ceil((v.guessEndsAt - Date.now()) / 1000));
+    clock.textContent = s ? `${s} seconds to guess` : 'Time is up...';
+  };
+  tick();
+  const timer = setInterval(tick, 500);
+  onLeave(() => clearInterval(timer));
   setMain(
+    clock,
     ...(v.role === 'impostor'
       ? guessScreen({
           heading: 'Caught! One last guess',
@@ -381,9 +449,7 @@ function guessStage() {
           onSubmit: (text) => send('guess', { text }),
         })
       : [...title('The impostor was caught'), notice('Waiting for their one guess at the secret word.')]),
-    v.isHost
-      ? [btn('Skip the guess', { onclick: () => send('guess', { skip: true }) }), moreMenu(...hostButtons(), btn('Leave room', { onclick: leaveRoom }))]
-      : btn('Leave room', { onclick: leaveRoom })
+    hostBack()
   );
 }
 
@@ -394,8 +460,8 @@ function doneStage() {
   draft.guess = '';
   const key = `${view.code}-${view.round}`;
   if (drum.key !== key) {
-    drum = { key, until: Date.now() + 2200 };
-    sfx.drumroll();
+    drum = { key, until: Date.now() + 800 };
+    sfx.drumroll(0.7);
   }
   const wait = drum.until - Date.now();
   if (wait > 0) {
@@ -406,12 +472,9 @@ function doneStage() {
   setMain(
     ...resultScreen({
       ...view.result,
-      action: [
-        view.isHost
-          ? [btn('Play again', { kind: 'primary', onclick: () => send('again') }), btn('Back to lobby', { onclick: () => send('lobby') })]
-          : notice('Waiting for the host to start the next round.'),
-        btn('Leave room', { onclick: leaveRoom }),
-      ],
+      action: view.isHost
+        ? btn('Back to lobby', { kind: 'primary', onclick: () => send('lobby') })
+        : notice('Waiting for the host to go back to the lobby.'),
     })
   );
 }

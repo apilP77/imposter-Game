@@ -1,12 +1,12 @@
-// Spin the Wheel: a tiny add-on for Truth or Dare. The app only spins; nobody is shown questions.
-// Runs fully offline: no server calls.
+// Spin the Wheel: whoever it lands on can be asked a Truth question from truth-dare.json.
+// Runs on one phone: no game server.
 import { h, setMain, onLeave, toast, COLORS } from './ui.js';
 import { btn, title } from './screens.js';
 import { sfx } from './sound.js';
-import { confetti } from './confetti.js';
 import { NAME_MAX } from './core.js';
 import { SPIN_MIN, SPIN_MAX, pickWinner, sliceAtAngle, targetRotation, easeOutQuart, randomFrac, addName, cleanNames, fitName } from './spin-logic.js';
 import { randInt } from './core.js';
+import { drawQuestion } from './truth-logic.js';
 
 const KEY = 'spin-names';
 const S = { names: load(), skipLast: true, lastName: null };
@@ -24,6 +24,35 @@ function save() {
   } catch {
     /* storage blocked: names just won't be remembered */
   }
+}
+
+// Ids of the questions already asked, remembered on this phone so nobody gets a repeat.
+const USED_KEY = 'truth-used';
+let usedTruths = [];
+try {
+  const saved = JSON.parse(localStorage.getItem(USED_KEY));
+  if (Array.isArray(saved)) usedTruths = saved;
+} catch {
+  /* nothing saved, or storage is blocked */
+}
+let deck = null;
+async function loadDeck() {
+  if (!deck) {
+    const res = await fetch('truth-dare.json');
+    if (!res.ok) throw new Error('No questions');
+    deck = (await res.json()).truth;
+  }
+  return deck;
+}
+function nextTruth(questions) {
+  const r = drawQuestion(questions, usedTruths);
+  usedTruths = r.used;
+  try {
+    localStorage.setItem(USED_KEY, JSON.stringify(usedTruths));
+  } catch {
+    /* storage blocked */
+  }
+  return r.question;
 }
 
 export function startSpin() {
@@ -96,7 +125,7 @@ function namesScreen() {
     h(
       'div',
       { class: 'spin-stage' },
-      ...title("Who's playing?", 'Add everyone, then spin to see who has to pick Truth or Dare.'),
+      ...title("Who's playing?", 'Add everyone, then spin to see whose turn it is to tell the truth.'),
       h('div', { class: 'spin-add' }, input, btn('Add', { onclick: add, kind: 'small' })),
       list,
       empty,
@@ -189,14 +218,10 @@ function wheelScreen() {
   );
 
   // Result card: idle ("Who's next?") before and during a spin, spotlight after.
-  const kicker = h('div', { class: 'spin-kicker' }, 'The wheel has chosen…');
   const resultName = h('div', { class: 'spin-result-name' }, "Who's next?");
   const sub = h('div', { class: 'spin-result-sub' }, 'Tap SPIN or the wheel');
-  const tags = h('div', { class: 'spin-tags', 'aria-label': 'Truth or Dare' }, h('span', { class: 'spin-tag truth' }, 'TRUTH'), h('span', { class: 'spin-tag dare' }, 'DARE'));
-  const result = h('div', { class: 'spin-result idle', role: 'status', 'aria-live': 'polite' }, kicker, resultName, sub, tags);
+  const result = h('div', { class: 'spin-result idle', role: 'status', 'aria-live': 'polite' }, resultName, sub);
   const showIdle = (name, text) => {
-    result.classList.add('idle');
-    result.classList.remove('pop');
     resultName.textContent = name;
     sub.textContent = text;
   };
@@ -215,7 +240,8 @@ function wheelScreen() {
   let spinning = false;
   let raf = 0;
   let alive = true;
-  onLeave(() => ((alive = false), cancelAnimationFrame(raf)));
+  let reveal = 0;
+  onLeave(() => ((alive = false), cancelAnimationFrame(raf), clearTimeout(reveal)));
 
   const apply = (deg) => (disc.style.transform = `rotate(${deg}deg)`);
   const wiggle = () => {
@@ -224,8 +250,9 @@ function wheelScreen() {
   };
 
   function spin() {
-    if (spinning || !alive) return;
+    if (spinning || !alive || open) return;
     spinning = true;
+    clearTimeout(reveal); // tapping the wheel again cancels the card that was coming
     spinBtn.disabled = true;
     spinBtn.textContent = 'Spinning…';
     wheel.setAttribute('aria-disabled', 'true');
@@ -268,9 +295,6 @@ function wheelScreen() {
     rotation = to;
     apply(to);
     spinning = false;
-    spinBtn.disabled = false;
-    spinBtn.textContent = 'SPIN AGAIN';
-    wheel.removeAttribute('aria-disabled');
     wheel.classList.remove('spinning', 'fast');
     wheel.classList.add('glow');
     const idx = sliceAtAngle(to, n); // what the pointer really shows (equals winner)
@@ -278,29 +302,90 @@ function wheelScreen() {
     svg.classList.add('has-win');
     slices[idx].parentNode.append(slices[idx]); // draw the winner on top so its outline isn't covered
     slices[idx].classList.add('win');
-    resultName.textContent = `${names[idx]}!`;
-    result.classList.remove('idle', 'pop');
-    void result.offsetWidth;
-    result.classList.add('pop');
-    result.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' }); // the name is the point: keep it on screen
+    showIdle(`${names[idx]}!`, '');
     sfx.ding();
-    confetti(['#e5a832', '#fff4e0', '#a8321f', '#ffd45a']);
     navigator.vibrate?.(60);
+    // A moment to see where it landed, then the winner's card takes over.
+    reveal = setTimeout(() => showCard(true), reduced() ? 300 : 900);
+  }
+
+  // The back of the wheel: it flips over to show the winner, then the question. The buttons take SPIN's place.
+  const cardName = h('h2', { class: 'spin-face-name' });
+  const cardText = h('p', { class: 'spin-face-text', role: 'status' });
+  const face = h('div', { class: 'spin-face' }, cardName, cardText);
+  const wheelbox = h('div', { class: 'spin-wheelbox' }, wheel, face);
+  const truthBtn = btn('Truth', { kind: 'primary', onclick: () => ask() });
+  const doneBtn = btn('Done', { kind: 'primary', onclick: () => showCard(false) });
+  const againBtn = btn('Spin Again', { onclick: () => (showCard(false), spin()) });
+  const actions = h('div', { class: 'spin-actions', hidden: true }, truthBtn, againBtn, doneBtn);
+  let open = false;
+  function showCard(show) {
+    open = show;
+    wheelbox.classList.toggle('flipped', show);
+    actions.hidden = !show;
+    spinBtn.hidden = show;
+    wheel.inert = show;
+    for (const part of [quip, result, tools]) part.style.visibility = show ? 'hidden' : '';
+    spinBtn.disabled = false;
+    spinBtn.textContent = 'SPIN';
+    wheel.removeAttribute('aria-disabled');
+    if (show) {
+      cardName.textContent = S.lastName;
+      // The back takes the winner's slice colour, darkened so white text is easy to read on any of them.
+      face.style.setProperty('--c', mix(sliceColors(names.indexOf(S.lastName), n), '#000000', 0.3));
+      cardText.textContent = 'Ready to be honest?';
+      cardText.className = 'spin-face-text';
+      truthBtn.hidden = false;
+      againBtn.hidden = false;
+      doneBtn.hidden = true;
+      truthBtn.focus({ preventScroll: true });
+    } else {
+      wheel.classList.remove('glow');
+      svg.classList.remove('has-win');
+      slices.forEach((s) => s.classList.remove('win'));
+      showIdle("Who's next?", 'Tap SPIN or the wheel');
+    }
+  }
+  async function ask() {
+    if (truthBtn.disabled) return;
+    truthBtn.disabled = true;
+    try {
+      const questions = await loadDeck();
+      if (!alive || !open) return;
+      const q = nextTruth(questions).text;
+      cardText.className = 'spin-face-text';
+      cardText.textContent = q;
+      void cardText.offsetWidth; // restart the fade for each question
+      cardText.classList.add('asked');
+      cardText.classList.toggle('long', q.length > 70); // long ones are set smaller to fit the circle
+      truthBtn.hidden = true;
+      againBtn.hidden = true;
+      doneBtn.hidden = false;
+      doneBtn.focus();
+    } catch {
+      toast('Could not load the questions. Check your connection and try again.');
+    } finally {
+      truthBtn.disabled = false;
+    }
   }
 
   wheel.addEventListener('click', spin);
   wheel.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), spin()));
+
+  const quip = h('p', { class: 'quip' }, QUIPS[randInt(QUIPS.length)]);
+  const tools = h('div', { class: 'spin-tools' }, skipChip, btn('Edit names', { onclick: () => !spinning && namesScreen() }));
 
   setMain(
     h(
       'div',
       { class: 'spin-stage' },
       h('div', { class: 'spin-head' }, h('h1', { tabindex: '-1' }, 'Spin the wheel'), h('span', { class: 'spin-count' }, `${n} players`)),
-      h('p', { class: 'quip' }, QUIPS[randInt(QUIPS.length)]),
-      wheel,
+      quip,
+      wheelbox,
       spinBtn,
+      actions,
       result,
-      h('div', { class: 'spin-tools' }, skipChip, btn('Edit names', { onclick: () => !spinning && namesScreen() }))
+      tools
     )
   );
 }

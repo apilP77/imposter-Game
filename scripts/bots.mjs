@@ -1,7 +1,7 @@
 // Test helper: joins fake players to a room so you can try Online mode alone. Needs Node 22+ (built-in WebSocket).
-// Usage: node scripts/bots.mjs ROOMCODE [howMany=2] [serverUrl=http://localhost:8787]
+// Usage: node scripts/bots.mjs ROOMCODE [howMany=2] [serverUrl=http://localhost:3000]
 // The bots sit in the room and print the card they were dealt. Press Ctrl+C to remove them.
-const [code, count = '2', url = 'http://localhost:8787'] = process.argv.slice(2);
+const [code, count = '2', url = 'http://localhost:3000'] = process.argv.slice(2);
 if (!code) {
   console.log('Usage: node scripts/bots.mjs ROOMCODE [howMany=2] [serverUrl]');
   process.exit(1);

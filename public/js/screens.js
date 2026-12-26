@@ -165,6 +165,7 @@ export function guessScreen({ heading, sub, draft = '', onDraft, onSubmit }) {
 const reasonText = ({ reason, outName, impostorName, guess }) =>
   ({
     tie: 'The vote tied twice, so nobody was caught.',
+    novotes: 'Time ran out with no votes, so nobody was caught.',
     wrong: `The group voted out ${outName}, who was not the impostor.`,
     'guess-right': `${impostorName} was caught, but guessed "${guess}" and got it right.`,
     'guess-wrong': `${impostorName} was caught and guessed "${guess}". Wrong.`,
@@ -177,13 +178,13 @@ export function resultScreen({ winner, reason, outName, impostorName, impostorCo
   if (!document.querySelector('.stamp')) {
     setTimeout(() => {
       sfx.stamp(winner);
-      if (winner === 'group') setTimeout(confetti, 500);
+      if (winner === 'group') setTimeout(confetti, 150);
       else {
         const shell = document.querySelector('.shell');
         shell.classList.add('shake');
         setTimeout(() => shell.classList.remove('shake'), 500);
       }
-    }, 200);
+    }, 50);
   }
   const most = Math.max(1, ...rows.map((r) => r.count));
   return [
@@ -209,7 +210,7 @@ export function resultScreen({ winner, reason, outName, impostorName, impostorCo
       rows.map((r, i) => {
         const li = playerRow(r.player, { state: 'vote', tag: `${r.count} ${r.count === 1 ? 'vote' : 'votes'}` });
         li.style.setProperty('--w', `${(r.count / most) * 100}%`);
-        li.style.setProperty('--d', `${1.7 + i * 0.15}s`);
+        li.style.setProperty('--d', `${0.35 + i * 0.06}s`);
         return li;
       })
     ),
@@ -401,8 +402,8 @@ export function sortable(list, row, grip, onOrder) {
       while (row.previousElementSibling && e.clientY < middle(row.previousElementSibling)) row.after(row.previousElementSibling);
       while (row.nextElementSibling && e.clientY > middle(row.nextElementSibling)) row.before(row.nextElementSibling);
       // Scroll a long list when the finger reaches the top or bottom of the screen.
-      if (e.clientY < 70) window.scrollBy(0, -12);
-      else if (e.clientY > window.innerHeight - 70) window.scrollBy(0, 12);
+      const by = e.clientY < 110 ? -12 : e.clientY > window.innerHeight - 110 ? 12 : 0;
+      if (by) (window.scrollBy(0, by), list.closest('.screen')?.scrollBy(0, by)); // whichever of the two scrolls
     };
     const stop = () => {
       window.removeEventListener('pointermove', move);

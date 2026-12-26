@@ -1,9 +1,9 @@
 // Caches the app shell so the game (especially Offline mode) opens instantly and works without internet.
 // Online mode still needs the network: WebSocket traffic (/ws/*) is never cached.
-const CACHE = 'impostor-v129';
+const CACHE = 'impostor-v156';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
-  'js/app.js', 'js/ui.js', 'js/screens.js', 'js/offline.js', 'js/online.js', 'js/net.js', 'js/core.js', 'js/words.js', 'js/config.js', 'js/sound.js', 'js/confetti.js', 'js/jokes.js', 'js/spin.js', 'js/spin-logic.js', 'js/charades.js', 'js/charades-logic.js', 'js/charade-words.js', 'js/daily.js', 'pieces/kl.svg', 'pieces/kd.svg', 'pieces/ql.svg', 'pieces/qd.svg', 'pieces/rl.svg', 'pieces/rd.svg', 'pieces/bl.svg', 'pieces/bd.svg', 'pieces/nl.svg', 'pieces/nd.svg', 'pieces/pl.svg', 'pieces/pd.svg', 'js/chess.js', 'js/chess-logic.js', 'js/modes.js', 'js/theme.js', 'js/theme-boot.js',
+  'js/app.js', 'js/ui.js', 'js/screens.js', 'js/offline.js', 'js/online.js', 'js/net.js', 'js/core.js', 'js/words.js', 'js/config.js', 'js/sound.js', 'js/confetti.js', 'js/jokes.js', 'js/spin.js', 'js/spin-logic.js', 'js/truth-logic.js', 'truth-dare.json', 'js/words-extra.js', 'js/charades.js', 'js/charades-logic.js', 'js/charade-words.js', 'js/daily.js', 'pieces/kl.svg', 'pieces/kd.svg', 'pieces/ql.svg', 'pieces/qd.svg', 'pieces/rl.svg', 'pieces/rd.svg', 'pieces/bl.svg', 'pieces/bd.svg', 'pieces/nl.svg', 'pieces/nd.svg', 'pieces/pl.svg', 'pieces/pd.svg', 'js/chess.js', 'js/chess-logic.js', 'js/modes.js', 'js/theme.js', 'js/theme-boot.js',
   'fonts/fraunces-latin.woff2', 'fonts/fraunces-latin-ext.woff2', 'fonts/nunito-latin.woff2', 'fonts/nunito-latin-ext.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
 ];

@@ -3,6 +3,7 @@
 const P = (s) => s.split(',').map((x) => x.split('/')); // [secret word, hint]
 
 import { dailyPack } from './daily.js';
+import EXTRA from './words-extra.js';
 
 export const CATEGORIES = [
   // Changes every day. Read when the game is dealt, never kept, so a day change is always picked up.
@@ -35,5 +36,8 @@ CATEGORIES.push(
   { id: 'nepali_life', nepali: true, name: 'Nepali: daily life', pairs: P('NEA/Batti gayo,Inverter/Pankha,Mombatti/Padhai,Tuki/Mattitel,Tanker/Khanepani,Dhara/Jhagada,Gas cylinder/Nakabandi,Petrol/Line,Sajha bus/Hariyo,Micro/Kochakoch,Safa tempo/Charge,Pathao/Helmet,Jam/Koteshwor,Bandh/Tyre,Loksewa/Jagir,SEE/Falame dhoka,Result/Mithai,Visa line/Dalal,Gulf/Tato,IME/Paisa,Nagarikta/Photo,Sifaris/Chhap,Ward/Adhyaksha,eSewa/QR,Recharge card/Kotarne,Ncell/Offer,Wifi password/Chhimeki,Serial/Sasu,Chiya pasal/Rajniti,Kirana/Khata,Chautari/Thakai,Gagri/Kamar,Namlo/Nidhar,Chulo/Dhuwa,Janto/Pitho,Dhiki/Khutta,Hasiya/Ghaas,Kodalo/Khet,Gundri/Pahuna,Sirak/Poush,Nanglo/Chamal,Sil lohoro/Masala,Jhola/Bazaar,Khutruke/Bachat,Thaili/Plastic ban,Pirka/Bhansa,Lota/Bihana,Amkhora/Pahuna') },
   { id: 'nepali_nature', nepali: true, name: 'Nepali: places and nature', pairs: P('Sagarmatha/8848,Danphe/Nau rang,Gainda/Sauraha,Bagh/Dharke,Hiun chituwa/Lukne,Annapurna/Pokhara,Phewa/Dunga,Rara/Mugu,Tilicho/Uchai,Muktinath/108 dhara,Manakamana/Cable car,Pathibhara/Ukalo,Janakpur/Bibaha,Pashupatinath/Bandar,Swayambhu/Aankha,Boudhanath/Ghumne,Dharahara/72 saal,Ratna Park/Badam,Asan/Bhid,Nagarkot/Surya,Ilam/Chiya,Jumla/Syau,Dharan/Bangur,Birgunj/Tanga,Butwal/Garmi,Gosaikunda/Trisul,Koshi/Baadh,Karnali/Lamo,Pahiro/Bato band,Kuhiro/Udan radda,Hiun/Kalinchowk,Jok/Noon,Lamkhutte/Jhul,Gai/Rashtriya,Chauri/Chhurpi,Yarsagumba/Lakh,Kasturi/Naabhi,Titepati/Ragat,Lali gurans/Chaitra,Simal/Bhuwa,Peepal/Chhahari,Bans/Doko,Kalinchowk/Mandir,Godawari/Picnic,Chobhar/Gufa,Bandipur/Purano bazaar,Kakarbhitta/Simana,Mahendra Cave/Chamero') },
 );
+
+// Words added by the daily content job (scripts/generate-content.mjs).
+for (const c of CATEGORIES) if (c.id !== 'daily') c.pairs.push(...(EXTRA[c.id] || []));
 
 export const CUSTOM_ID = 'custom'; // the host's own words

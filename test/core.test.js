@@ -55,7 +55,7 @@ test('never the same word twice in a row; the group gets the word and the impost
 });
 
 test('no pair repeats until the whole pool has been played, even across restarts of the cycle', () => {
-  const size = CATEGORIES[0].pairs.length;
+  const size = CATEGORIES.find((c) => c.id === 'food').pairs.length;
   let used = [];
   const keys = [];
   for (let i = 0; i < size * 3; i++) {

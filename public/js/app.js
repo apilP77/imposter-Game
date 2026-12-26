@@ -84,10 +84,18 @@ function busy() {
   return mode === 'offline' ? offline.inProgress : mode === 'online' && online?.inProgress();
 }
 
+/** The title bar says which game you are in. */
+function brand(name) {
+  document.querySelector('.brand b').textContent = name;
+  document.title = name === 'Party Circle' ? homeTitle : `${name} | Party Circle`;
+}
+const homeTitle = document.title;
+
 function home(force = false) {
   if (!force && busy() && !window.confirm('Leave this game and go back to Home?')) return;
   online?.leaveOnline();
   mode = null;
+  brand('Party Circle');
   wake?.release();
   setMain(
     h(
@@ -105,25 +113,31 @@ function home(force = false) {
       choice(icons.mask, 'Impostor', 'One player only gets a hint. Find them. Online or offline.', impostorMenu),
       choice(icons.phone, 'Charades', 'Phone on your forehead. Friends act, you guess before time runs out.', () => {
         mode = 'charades';
+        brand('Charades');
         keepAwake();
         charades.startCharades();
       }),
-      choice(icons.wheel, 'Spin the Wheel', 'Add names, spin, and whoever it lands on picks Truth or Dare.', () => {
+      choice(icons.wheel, 'Spin the Wheel', 'Add names, spin, and whoever it lands on answers a Truth.', () => {
         mode = 'spin';
+        brand('Spin the Wheel');
         keepAwake();
         startSpin();
       }),
       choice(chessIcon, 'Chess', 'Two friends, one phone. Sit across the table and play.', () => {
         mode = 'chess';
+        brand('Chess');
         keepAwake();
         startChess();
       })
     )
   );
+  document.body.classList.remove('playing'); // only the home screen scrolls like a page
 }
 
 /** The Impostor game's own front page: choose one shared phone or everyone's own. */
 function impostorMenu() {
+  brand('Impostor');
+  import('./online.js').catch(() => {}); // ready before "Online" is tapped
   setMain(
     h(
       'div',
@@ -139,6 +153,7 @@ function impostorMenu() {
       { class: 'stack' },
       choice(icons.phone, 'Offline', 'One shared phone, passed around the room.', () => {
         mode = 'offline';
+        brand('Impostor');
         keepAwake();
         offline.startOffline();
       }),
@@ -151,6 +166,7 @@ function impostorMenu() {
 
 async function openOnline() {
   mode = 'online';
+  brand('Impostor');
   keepAwake();
   online ||= await import('./online.js');
   online.startOnline(() => home(true));

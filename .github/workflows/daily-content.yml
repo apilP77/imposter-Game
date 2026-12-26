@@ -1,0 +1,85 @@
+name: Daily content
+
+on:
+  schedule:
+    - cron: "0 2 * * *" # 02:00 UTC, 07:45 in Nepal
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: daily-content
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BRANCH: content/daily
+      BASE: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BASE }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # One content branch: while its pull request is still open, new entries are added on top of it,
+      # so nothing is generated twice. Otherwise it starts again from the main branch.
+      - name: Choose the branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          open=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')
+          echo "OPEN_PR=$open" >> "$GITHUB_ENV"
+          if [ -n "$open" ]; then
+            git switch "$BRANCH"
+            git merge --no-edit "origin/$BASE"
+          else
+            git switch -C "$BRANCH"
+          fi
+
+      - name: Generate content
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SUMMARY_FILE: ${{ runner.temp }}/summary.md
+          # Optional repository variables; the script has defaults when they are empty.
+          MODEL: ${{ vars.MODEL }}
+          BATCH_WORDS: ${{ vars.BATCH_WORDS }}
+          BATCH_NEPALI: ${{ vars.BATCH_NEPALI }}
+          BATCH_TRUTH: ${{ vars.BATCH_TRUTH }}
+          CAP_WORDS: ${{ vars.CAP_WORDS }}
+          CAP_NEPALI: ${{ vars.CAP_NEPALI }}
+          CAP_QUESTIONS: ${{ vars.CAP_QUESTIONS }}
+        run: node scripts/generate-content.mjs
+
+      - run: npm test
+
+      - name: Open or update the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUMMARY: ${{ runner.temp }}/summary.md
+        run: |
+          if git diff --quiet; then
+            echo "Nothing new to add."
+            exit 0
+          fi
+          git commit -am "Add daily content"
+          if [ -n "$OPEN_PR" ]; then
+            git push origin "$BRANCH"
+            gh pr comment "$OPEN_PR" --body-file "$SUMMARY"
+          else
+            git push --force origin "$BRANCH"
+            gh pr create --base "$BASE" --head "$BRANCH" --title "Daily content" --body-file "$SUMMARY"
+          fi

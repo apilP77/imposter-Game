@@ -1,9 +1,9 @@
 // Live check against a running `npm run dev` (or a deployed URL). Needs Node 22+ (built-in WebSocket).
-// Usage: node scripts/smoke.mjs [baseUrl=http://localhost:8787]
+// Usage: node scripts/smoke.mjs [baseUrl=http://localhost:3000]
 import assert from 'node:assert/strict';
 import { newRoomCode } from '../public/js/core.js';
 
-const base = process.argv[2] || 'http://localhost:8787';
+const base = process.argv[2] || 'http://localhost:3000';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function player(code) {

@@ -95,8 +95,8 @@ p { margin: 0; }
 
 /* layout bits */
 .screen { display: flex; flex-direction: column; gap: 16px; }
-.screen.enter { animation: slide-in 0.22s ease-out; }
-@keyframes slide-in { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+.screen.enter { animation: slide-in 0.12s ease-out; }
+@keyframes slide-in { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .center { display: flex; justify-content: center; text-align: center; }
 .lead { font-size: 1.1rem; }
@@ -352,12 +352,12 @@ h2.section { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.1e
 .screen > .list > .row:nth-child(3) { animation-delay: 0.1s; }
 .screen > .list > .row:nth-child(4) { animation-delay: 0.15s; }
 .screen > .list > .row:nth-child(n+5) { animation-delay: 0.2s; }
-.row.vote { position: relative; overflow: hidden; animation: dealin 0.35s var(--d, 1.7s) both !important; }
-.row.vote::before { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--w, 0); background: var(--gold); opacity: 0.5; transform-origin: left; animation: barin 0.6s var(--d, 1.7s) both; }
+.row.vote { position: relative; overflow: hidden; animation: dealin 0.35s var(--d, 0.35s) both !important; }
+.row.vote::before { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--w, 0); background: var(--gold); opacity: 0.5; transform-origin: left; animation: barin 0.3s var(--d, 0.35s) both; }
 .row.vote > * { position: relative; }
-.reveal { animation: flipin 0.5s 0.6s both; }
-.wcard.good { animation: flipin 0.5s 1s both; }
-.wcard.bad { animation: flipin 0.5s 1.25s both; }
+.reveal { animation: flipin 0.3s 0.1s both; }
+.wcard.good { animation: flipin 0.3s 0.2s both; }
+.wcard.bad { animation: flipin 0.3s 0.28s both; }
 .shell.shake { animation: shake 0.45s; }
 .confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 30; }
 .timer { display: flex; align-items: center; gap: 12px; }
@@ -595,25 +595,31 @@ body::after { animation: drift 20s ease-in-out infinite alternate-reverse; }
 .spin-go:disabled { opacity: 1; transform: translateY(4px); box-shadow: none; background: #c4902a; letter-spacing: 0.04em; }
 
 /* result card */
-.spin-result { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 140px; padding: 14px 16px 16px; text-align: center; background: var(--card); color: var(--ink); border: 3px solid var(--line); border-radius: 20px; box-shadow: 0 4px 0 var(--shadow); }
-.spin-result:not(.idle) { border-color: var(--gold); box-shadow: 0 4px 0 var(--shadow), 0 0 0 4px rgba(229, 168, 50, 0.25); }
-.spin-result.pop { animation: spin-pop 0.4s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.spin-result { text-align: center; }
+.spin-result-sub:empty { display: none; }
 @keyframes spin-pop { from { transform: scale(0.85); opacity: 0; } to { transform: none; opacity: 1; } }
-.spin-kicker { font-variant: small-caps; font-weight: 800; letter-spacing: 0.1em; font-size: 0.95rem; color: var(--muted); }
-.spin-result-name { font-family: var(--display); font-weight: 800; font-size: 2.4rem; line-height: 1.1; overflow-wrap: anywhere; }
-.spin-result.idle .spin-result-name { font-size: 1.7rem; }
-.spin-result-sub { font-weight: 700; color: var(--muted); font-size: 1.05rem; }
-.spin-tags { display: flex; gap: 10px; justify-content: center; margin-top: 6px; }
-.spin-tag { font-weight: 800; letter-spacing: 0.12em; font-size: 0.95rem; padding: 6px 18px; color: #fff; border: 3px solid var(--line); border-radius: 999px; }
-.spin-tag.truth { background: #3f6a96; }
-.spin-tag.dare { background: #b23a26; }
-.spin-result.idle .spin-kicker, .spin-result.idle .spin-tags { display: none; }
-.spin-result:not(.idle) .spin-result-sub { display: none; }
+.spin-result-name { font-family: var(--display); font-weight: 800; font-size: 1.25rem; line-height: 1.1; overflow-wrap: anywhere; }
+.spin-result-sub { font-weight: 700; color: var(--muted); font-size: 0.95rem; }
 .spin-tools { display: flex; flex-direction: column; gap: 12px; }
+.spin-stage [hidden] { display: none; }
+.spin-wheelbox { position: relative; perspective: 1400px; }
+.spin-wheelbox > * { -webkit-backface-visibility: hidden; backface-visibility: hidden; transition: transform 0.5s ease, visibility 0.5s; }
+.spin-face { position: absolute; left: 0; right: 0; top: 22px; width: min(100%, 440px); aspect-ratio: 1; margin: 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 0 11%; text-align: center; background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.16), transparent 62%), var(--c, #2f8f83); color: #fff; border: 12px solid #24160c; border-radius: 50%; box-shadow: inset 0 0 0 3px #e5a832, inset 0 0 0 9px rgba(0, 0, 0, 0.18), 0 10px 0 rgba(0, 0, 0, 0.3), 0 18px 34px rgba(0, 0, 0, 0.35); transform: rotateY(-180deg); visibility: hidden; }
+.spin-wheelbox.flipped > .spin-wheel { transform: rotateY(180deg); visibility: hidden; }
+.spin-wheelbox.flipped > .spin-face { transform: none; visibility: visible; }
+@media (prefers-reduced-motion: reduce) { .spin-wheelbox > * { transition: none; } }
+.spin-face-name { max-width: 100%; padding: 4px 20px 6px; font-size: 1.5rem; overflow-wrap: anywhere; background: #e5a832; color: #2b1a10; border: 3px solid #24160c; border-radius: 999px; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3); }
+.spin-face-text { font-weight: 800; font-size: 1.1rem; }
+.spin-face-text.asked { font: 800 1.45rem/1.3 var(--display); text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3); animation: spin-ask 0.35s ease both; }
+.spin-face-text.asked.long { font-size: 1.15rem; }
+@keyframes spin-ask { from { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) { .spin-face-text.asked { animation: none; } }
+.spin-actions { display: flex; gap: 12px; }
+.spin-actions > * { flex: 1; min-height: 64px; }
 .spin-tools > * { width: 100%; min-height: 52px; }
 .spin-tools .chip { font: 800 1.05rem var(--body); justify-content: flex-start; padding-left: 14px; }
 @media (prefers-reduced-motion: reduce) {
-  .spin-result.pop, .spin-slice.win path { animation: none; }
+  .spin-slice.win path { animation: none; }
   .spin-label { transition: none; }
 }
 
@@ -748,7 +754,6 @@ button.code { width: 100%; padding: 0; background: none; border: 0; color: inher
 .drum-mask svg { width: 100%; height: 100%; }
 @media (prefers-reduced-motion: no-preference) { .drum-mask { animation: drum-shake 0.18s linear infinite alternate; } }
 @keyframes drum-shake { from { transform: rotate(-6deg); } to { transform: rotate(6deg) scale(1.06); } }
-.spin-result { scroll-margin-bottom: 20px; }
 
 /* ---- smoothness ---- */
 html { touch-action: manipulation; } /* no double-tap zoom delay on taps */
@@ -879,3 +884,42 @@ body.holding .screen.setup-fill > .btn.primary { margin-top: auto; }
 .board .sq.capture::after { content: ''; inset: 4%; opacity: 1; }
 .chess-setup { padding: 0 2px 7px; }
 @media (max-width: 380px) { body.in-chess .brand b { display: none; } }
+
+/* ---- in a game on a phone: the page itself never scrolls, and the main button is always on screen ----
+   A screen only scrolls inside itself when it really is too tall, such as with a menu opened or a long player list. */
+@media (max-width: 600px) {
+  html:has(body.playing) { overflow: hidden; }
+  body.playing .shell { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+  body.playing .foot { display: none; }
+  body.playing .top { position: relative; flex: none; margin-bottom: 12px; padding-bottom: 10px; }
+  body.playing #app { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
+  body.playing:not(.holding, .in-chess) #app > .screen { flex: 1 1 0; min-height: 0; margin: 0 -8px; padding: 0 8px 6px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  body.playing:not(.holding, .in-chess) #app > .screen > * { flex-shrink: 0; }
+  body.playing:not(.holding, .in-chess) .screen > .btn.primary { bottom: 0; }
+  body.playing .spin-stage { gap: 10px; padding-bottom: 4px; }
+  body.playing .spin-wheel { width: min(100%, 440px, calc(100dvh - 356px)); margin-top: 18px; }
+  body.playing .spin-face { top: 18px; width: min(100%, 440px, calc(100dvh - 356px)); }
+  body.playing .spin-tools { flex-direction: row; gap: 10px; }
+  body.playing .spin-tools .chip { font-size: 0.95rem; padding-left: 10px; }
+  body.playing .quip { font-size: 0.95rem; }
+  body.playing .charade-word { min-height: 0; }
+}
+@media (max-width: 600px) and (max-height: 700px) {
+  body.playing .quip, body.playing .spin-head { display: none; }
+}
+
+
+/* ---- online card: whose turn it is ---- */
+.online-card { display: flex; flex-direction: column; gap: 10px; }
+.online-card .holdcard.big { height: clamp(230px, 100dvh - 440px, 420px); min-height: 0; margin: 0 auto; }
+.turns { list-style: none; margin: 0; padding: 0 0 2px; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.turns li { flex: 1 0 auto; text-align: center; padding: 3px 10px; font-weight: 800; font-size: 0.9rem; border: 2px solid var(--line); border-radius: 999px; background: var(--card); }
+.turns li.now { background: var(--gold); color: var(--on-gold); }
+.turn-banner { margin: 0; text-align: center; font: 800 1.3rem var(--display); padding: 8px; border: 2px solid var(--line); border-radius: 14px; background: var(--card); }
+.turn-banner.mine { background: var(--gold); color: var(--on-gold); }
+#roomBtn { font-family: var(--display); letter-spacing: 0.08em; }
+@media (max-width: 380px) { .brand b { font-size: 1.1rem; } .top .btn.small { padding: 4px 8px; font-size: 0.85rem; } }
+@media (max-height: 700px) { .online-card .holdcard.big .tip { display: none; } }
+@media (max-width: 600px) { .online-card > .btn.primary { position: sticky; bottom: 0; z-index: 6; box-shadow: 0 4px 0 var(--shadow), 0 0 0 6px var(--panel); } }
+/* "New word" joins the title bar during a round: the logo steps aside on narrow phones */
+@media (max-width: 440px) { .top:has(#wordBtn:not([hidden])) .logo { display: none; } .top:has(#wordBtn:not([hidden])) .top-actions { gap: 4px; } }

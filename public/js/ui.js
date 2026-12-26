@@ -74,6 +74,8 @@ export function setMain(...nodes) {
   leaves = pending; // cleanup registered while building these nodes now belongs to this screen
   pending = [];
   document.body.classList.remove('holding');
+  document.body.classList.add('playing'); // the home screen takes it off again
+  const top = document.querySelector('#app .screen')?.scrollTop || 0;
   const screen = h('section', { class: 'screen' }, ...nodes);
   // Slide in only for a different screen, not when the same one redraws (a player joined, a name was added).
   const name = screen.querySelector('h1, .stamp')?.textContent || '';
@@ -81,6 +83,7 @@ export function setMain(...nodes) {
   shownName = name;
   document.getElementById('app').replaceChildren(screen);
   window.scrollTo(0, 0);
+  if (!screen.classList.contains('enter')) screen.scrollTop = top; // a redraw stays where you were
 }
 
 let toastTimer;
