@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /ws/
+
+Sitemap: https://impostor-game.appealpoudel05.workers.dev/sitemap.xml

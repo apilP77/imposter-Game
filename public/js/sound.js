@@ -64,6 +64,9 @@ export const sfx = {
   tick: () => tone(1100, 0.035, { type: 'triangle', vol: 0.05 }),
   ding: () => (tone(988, 0.5, { vol: 0.12 }), tone(1319, 0.7, { vol: 0.09, at: 0.09 })),
   tap: () => tone(520, 0.06, { type: 'square', vol: 0.04 }),
+  // Chess: a wooden knock for a move, a double knock for a capture.
+  wood: () => (noise(0.07, 0.35, 0, 900), tone(180, 0.08, { type: 'triangle', vol: 0.18, slide: -60 })),
+  capture: () => (noise(0.09, 0.45, 0, 1400), noise(0.07, 0.3, 0.09, 800), tone(140, 0.12, { type: 'triangle', vol: 0.2, slide: -50 }), buzz(25)),
   flipUp: () => (noise(0.12, 0.12, 0, 3000), tone(300, 0.12, { type: 'triangle', vol: 0.08, slide: 400 })),
   flipDown: () => (noise(0.1, 0.1, 0, 2000), tone(600, 0.1, { type: 'triangle', vol: 0.06, slide: -350 })),
   turn: () => (tone(660, 0.18, { vol: 0.14 }), tone(880, 0.28, { vol: 0.14, at: 0.14 }), buzz([120, 60, 120])),

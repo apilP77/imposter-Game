@@ -3,11 +3,12 @@ import { title } from './screens.js';
 import * as offline from './offline.js';
 import { startSpin } from './spin.js';
 import * as charades from './charades.js';
+import { startChess, chess, chessIcon } from './chess.js';
 import { sfx, isMuted, setMuted } from './sound.js';
 import { THEME_KEY, loadTheme, nextTheme, themeLabel, applyTheme } from './theme.js';
 import { homeQuip } from './jokes.js';
 
-let mode = null; // 'offline' | 'online' | 'spin' | 'charades' | null
+let mode = null; // 'offline' | 'online' | 'spin' | 'charades' | 'chess' | null
 let online = null; // lazy-loaded so Offline mode needs nothing else
 
 document.getElementById('logo').innerHTML = icons.logo;
@@ -79,6 +80,7 @@ how.addEventListener('click', (e) => e.target === how && how.close());
 
 function busy() {
   if (mode === 'charades') return charades.inProgress;
+  if (mode === 'chess') return chess.inProgress;
   return mode === 'offline' ? offline.inProgress : mode === 'online' && online?.inProgress();
 }
 
@@ -110,6 +112,11 @@ function home(force = false) {
         mode = 'spin';
         keepAwake();
         startSpin();
+      }),
+      choice(chessIcon, 'Chess', 'Two friends, one phone. Sit across the table and play.', () => {
+        mode = 'chess';
+        keepAwake();
+        startChess();
       })
     )
   );
