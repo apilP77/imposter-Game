@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomCore, PROTOCOL } from '../server/room.js';
 import { startGame, viewFor } from '../server/game.js';
-import { ROOM_TTL, IDLE_TTL, EMPTY_TTL, HOST_GRACE, VOTE_MS } from '../server/game.js';
+import { ROOM_TTL, IDLE_TTL, EMPTY_TTL, HOST_GRACE } from '../server/game.js';
 import { newRoomCode } from '../public/js/core.js';
 
 /** A fake network: collects what the server sends to each connection, and fakes storage, alarms and the clock. */
@@ -258,7 +258,7 @@ test('the impostor gets the hint, the group gets the word, and nothing else is s
 /** A started 3-player room, with helpers to find the impostor. */
 function started() {
   const t = lobby3();
-  assert.ok(t.a.send('start', { cats: ['custom'], custom: [['Pizza', 'Oven']], minutes: 2 }).ok);
+  assert.ok(t.a.send('start', { cats: ['custom'], custom: [['Pizza', 'Oven']] }).ok);
   const all = [t.a, t.b, t.c];
   const imp = all.find((x) => x.state().role === 'impostor');
   const others = all.filter((x) => x !== imp);
@@ -266,22 +266,17 @@ function started() {
   return { ...t, all, imp, others, vote };
 }
 
-test('the vote opens by itself when the talking time ends', () => {
+test('there is no clock: the talking lasts until the host starts the vote', () => {
   const { h, a, b } = started();
-  assert.equal(h.t.alarm, h.core.room.secret.voteAt);
   assert.equal(b.send('vote', { id: a.state().you }).ok, false); // still talking
-  h.t.now += 2 * 60_000 + 50;
+  h.t.now += 60 * 60_000;
   h.core.alarm();
-  assert.equal(a.state().stage, 'vote');
-  assert.equal(h.t.saved.secret.stage, 'vote');
+  assert.equal(a.state().stage, 'clues');
 });
 
-test('the vote opens early only when more than half ask, and nobody can vote for themselves', () => {
+test('only the host can open the vote early, and nobody can vote for themselves', () => {
   const { a, b } = started();
-  assert.ok(b.send('callvote').ok);
-  assert.ok(b.send('callvote').ok); // asking twice still counts once
-  assert.equal(a.state().stage, 'clues');
-  assert.deepEqual([a.state().ready, a.state().needed, a.state().asked, b.state().asked], [1, 2, false, true]);
+  assert.equal(b.send('callvote').ok, false);
   assert.ok(a.send('callvote').ok);
   assert.equal(a.state().stage, 'vote');
   assert.equal(b.send('vote', { id: b.state().you }).ok, false);
@@ -292,7 +287,7 @@ test('the vote opens early only when more than half ask, and nobody can vote for
 test('a caught impostor guesses, then the host can play again', () => {
   for (const [text, winner] of [['pizza', 'impostor'], ['burger', 'group']]) {
     const { a, b, all, imp, others, vote } = started();
-    [a, b].forEach((x) => x.send('callvote'));
+    a.send('callvote');
     vote(imp, others[0]);
     others.forEach((x) => vote(x, imp));
     assert.ok(all.every((x) => x.state().stage === 'guess' && x.state().result === null));
@@ -306,7 +301,7 @@ test('a caught impostor guesses, then the host can play again', () => {
 
 test('voting out the wrong player: the impostor wins', () => {
   const { a, b, imp, others, vote } = started();
-  [a, b].forEach((x) => x.send('callvote'));
+  a.send('callvote');
   vote(others[0], others[1]);
   vote(imp, others[1]);
   vote(others[1], others[0]);
@@ -316,7 +311,7 @@ test('voting out the wrong player: the impostor wins', () => {
 
 test('a tie gets one revote; a second tie goes to the impostor', () => {
   const { a, b, c } = started();
-  [a, b].forEach((x) => x.send('callvote'));
+  a.send('callvote');
   const round = () => [[a, b], [b, c], [c, a]].forEach(([x, y]) => x.send('vote', { id: y.state().you }));
   round();
   assert.equal(a.state().stage, 'vote');
@@ -328,7 +323,7 @@ test('a tie gets one revote; a second tie goes to the impostor', () => {
 
 test('the host can count without a player who is away, and can restart mid-vote', () => {
   const { h, a, b, c, rc } = started();
-  [a, b].forEach((x) => x.send('callvote'));
+  a.send('callvote');
   assert.equal(a.send('count').ok, false); // nobody has voted
   c.drop();
   a.send('vote', { id: b.state().you });
@@ -338,53 +333,31 @@ test('the host can count without a player who is away, and can restart mid-vote'
   assert.notEqual(a.state().stage, 'vote');
   assert.ok(h.conn('c2').send('resume', { code: 'ABCD', token: rc.token }).ok);
   assert.ok(a.send('again').ok);
-  [a, b].forEach((x) => x.send('callvote'));
+  a.send('callvote');
   assert.ok(a.send('again').ok); // restart in the middle of a vote
   assert.equal(a.state().stage, 'clues');
 });
 
-test('voting has a time limit: what is in gets counted, and no votes means nobody is caught', () => {
-  const { h, a, b, c } = lobby3();
+test('the vote counts once everyone who is here has voted', () => {
+  const { a, b, c } = lobby3();
   a.send('start', { cats: ['food'] });
-  [a, b].forEach((x) => x.send('callvote'));
-  assert.equal(h.t.alarm, h.t.now + VOTE_MS);
-  h.t.now += VOTE_MS;
-  h.core.alarm();
-  assert.ok([a, b, c].every((x) => x.state().result?.reason === 'novotes' && x.state().result.winner === 'impostor'));
-  a.send('again');
-  [a, b].forEach((x) => x.send('callvote'));
+  a.send('callvote');
+  c.drop();
+  a.send('vote', { id: b.state().you });
+  assert.equal(a.state().stage, 'vote');
   b.send('vote', { id: a.state().you });
-  h.t.now += VOTE_MS;
-  h.core.alarm();
-  assert.notEqual(c.state().stage, 'vote'); // one vote is enough to decide
+  assert.ok(a.state().revote || a.state().stage !== 'vote'); // counted without the missing player
 });
 
-test('a caught impostor who never guesses runs out of time', () => {
-  const { h, a, b, c } = lobby3();
-  a.send('start', { cats: ['food'] });
-  [a, b].forEach((x) => x.send('callvote'));
-  const all = [a, b, c];
-  const imp = all.find((x) => x.state().role === 'impostor');
-  const others = all.filter((x) => x !== imp);
-  others.forEach((x) => x.send('vote', { id: imp.state().you }));
-  imp.send('vote', { id: others[0].state().you });
-  assert.equal(a.state().stage, 'guess');
-  h.t.now += VOTE_MS;
-  h.core.alarm();
-  assert.ok(all.every((x) => x.state().result?.reason === 'skipped' && x.state().result.winner === 'group'));
-});
-
-test('a new word is dealt only when more than half ask for it', () => {
+test('only the host can deal a new word, and not once voting starts', () => {
   const { a, b } = lobby3();
   a.send('start', { cats: ['food'] });
   const round = a.state().round;
-  b.send('newword');
-  b.send('newword');
-  assert.deepEqual([a.state().round, a.state().skips, a.state().skipped, b.state().skipped], [round, 1, false, true]);
-  a.send('newword');
-  assert.deepEqual([a.state().round, a.state().skips, a.state().stage], [round + 1, 0, 'clues']);
-  [a, b].forEach((x) => x.send('callvote'));
-  assert.equal(a.send('newword').ok, false); // too late once voting starts
+  assert.equal(b.send('newword').ok, false);
+  assert.ok(a.send('newword').ok);
+  assert.deepEqual([a.state().round, a.state().stage], [round + 1, 'clues']);
+  a.send('callvote');
+  assert.equal(a.send('newword').ok, false);
 });
 
 test('only the speaker passes the turn, unless their phone has dropped', () => {

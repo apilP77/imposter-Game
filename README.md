@@ -77,7 +77,7 @@ The Android app (`public/.well-known/assetlinks.json`) must match the address th
 
 - **Offline:** enter names in seating order. Player 1 holds the card, taps **Next player**, and so on in order. After the last card the app shows who starts. Describing, talking and voting happen out loud, then **Reveal the impostor** shows the answer, with buttons to deal again or change settings.
 - **Online invite:** the room code in the title bar and the lobby's **Copy invite link** button both copy the link (`/?room=ABCD`). Opening it goes straight to join with the code filled in.
-- **Online round:** the host deals and every phone shows its own card (tap to hide or show). Players give clues and talk in their voice call. The vote opens after the talking time (2, 3 or 5 minutes) or once more than half the players tap Vote now, voting lasts 45 seconds, a tie gets one revote, and a caught impostor gets one guess at the word.
+- **Online round:** the host deals and every phone shows its own card (tap to hide or show). Players give clues and talk in their voice call. There is no timer: the speaker taps Done to pass the turn, the host taps Vote now to start the vote (and can count the votes if someone is away), a tie gets one revote, and a caught impostor gets one guess at the word.
 
 ## Word options (both modes)
 

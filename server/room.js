@@ -8,7 +8,7 @@
 // Event names and payloads are the same ones the old socket.io code used.
 import * as G from './game.js';
 
-export const PROTOCOL = 10; // bump when client and server must change together
+export const PROTOCOL = 11; // bump when client and server must change together
 export const MAX_MESSAGE = 4096;
 
 const LIMITS = {
@@ -143,7 +143,7 @@ export class RoomCore {
 
   on_callvote(cid, c) {
     const { room, p } = this.current(c);
-    G.callVote(room, p, this.now());
+    G.callVote(room, p);
     this.broadcast();
   }
 
@@ -161,13 +161,13 @@ export class RoomCore {
 
   on_vote(cid, c, d) {
     const { room, p } = this.current(c);
-    G.castVote(room, p, d, this.now());
+    G.castVote(room, p, d);
     this.broadcast();
   }
 
   on_count(cid, c) {
     const { room, p } = this.current(c);
-    G.closeVote(room, p, this.now());
+    G.closeVote(room, p);
     this.broadcast();
   }
 
@@ -285,9 +285,7 @@ export class RoomCore {
     if (!room) return;
     const host = room.host;
     G.ensureHost(room, this.now());
-    const opened = G.openVoteIfDue(room, this.now());
-    const counted = G.closeVoteIfDue(room, this.now());
-    if (!opened && !counted && room.host === host) return;
+    if (room.host === host) return;
     this.broadcast();
     this.commit();
   }
